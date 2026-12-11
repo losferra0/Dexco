@@ -7,3 +7,7 @@ app/test/
 app/src/main/native/glhelper.exe
 # Local notes for Claude
 CLAUDE.md
+# Kept only on this PC
+website/
+app/ARCHITECTURE.md
+app/build/make-icon.py
