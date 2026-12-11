@@ -47,3 +47,7 @@ body { margin: 0; height: 100vh; overflow: hidden; background: transparent; colo
 .dc .av.logo svg { width: 1.7rem; height: 1.7rem; color: #fff; }
 .dc .av.logo::after { display: none; }
 @keyframes pop { from { opacity: 0; transform: scale(.4); } }
+.dc.int { --accent: #c9ced8; }
+.dc.int header { color: #949ba4; }
+.dc.int .av img, .dc.int .av .letter { background: #3a3d45; }
+.dc.int .av::after { display: none; }

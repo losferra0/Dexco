@@ -248,6 +248,7 @@ const DICT = {
   'Obiettivo sbloccato': ['Achievement unlocked', 'Erfolg freigeschaltet', 'Succès débloqué'],
   'Obiettivo di prova': ['Test achievement', 'Test-Erfolg', 'Succès de test'],
   'Così appare un obiettivo sbloccato mentre giochi.': ['This is how an unlocked achievement looks while you play.', 'So sieht ein freigeschalteter Erfolg beim Spielen aus.', 'Voici à quoi ressemble un succès débloqué pendant que tu joues.'],
+  'Notifica locale': ['Local notification', 'Lokale Benachrichtigung', 'Notification locale'],
   'Promemoria': ['Reminder', 'Erinnerung', 'Rappel'],
   'Stai giocando da {time}': ['You’ve been playing for {time}', 'Du spielst seit {time}', 'Tu joues depuis {time}'],
   '{h} e {m} min': ['{h} {m} min', '{h} {m} Min.', '{h} {m} min'],

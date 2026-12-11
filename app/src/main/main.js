@@ -18,6 +18,8 @@ const overlay = require('./overlay');
 const gamepad = require('./gamepad');
 const { scanDir } = require('./community/manifest');
 const communityThemes = require('./community/themes');
+const localApi = require('./community/localApi');
+const crypto = require('crypto');
 
 const OVERLAY_KEY = 'Alt+Shift+G'; // keyboard shortcut for the in-game overlay
 
@@ -35,6 +37,8 @@ const DEFAULT_SETTINGS = {
   notifyAch: true, remind: true, remindFirst: 120, remindEvery: 60, muteAway: true, freezeAway: true, discordNotify: true, discordLinked: false,
   medalClipKey: 'F8', medalShotKey: '',
   // more
+  // community: opt-in local notification endpoint (127.0.0.1) and its bearer token (made on first enable)
+  localApi: false, localApiToken: '',
   cardSize: 'm', clock: '24', intro: true, saverMinutes: 10, swapAB: false, stick: 'mid', notifyPos: 'tr', notifySeconds: 6,
 };
 // Fixed themes (Settings > Aspetto): accent + background.
@@ -87,6 +91,29 @@ const gameColors = async (art) => {
 function readJson(name, fallback) {
   try { return JSON.parse(fs.readFileSync(file(name), 'utf8')); } catch { return fallback; }
 }
+// Local notification endpoint: started and stopped by the localApi setting. Never in smoke mode.
+let localApiServer = null;
+let localApiError = null;
+let localApiBusy = Promise.resolve();
+function syncLocalApi() {
+  localApiBusy = localApiBusy.then(async () => {
+    if (localApiServer && !settings.localApi) { await localApiServer.stop(); localApiServer = null; }
+    localApiError = null;
+    if (SMOKE || !settings.localApi || localApiServer) return;
+    if (!settings.localApiToken) {
+      settings = { ...settings, localApiToken: crypto.randomBytes(16).toString('hex') };
+      writeJson('settings.json', settings);
+    }
+    try {
+      localApiServer = await localApi.start({
+        token: settings.localApiToken,
+        onNotify: ({ title, text, source }) => notify.push({ kind: 'integration', title, text, where: source || t('Notifica locale') }),
+      });
+    } catch (e) { localApiError = e.message; console.error('[localApi] cannot start:', e.message); }
+  });
+  return localApiBusy;
+}
+
 function writeJson(name, data) {
   if (SMOKE && name === 'settings.json') return; // smoke changes settings in memory only
   const target = file(name);
@@ -527,6 +554,7 @@ function setupIpc() {
     applyAutostart();
     if ('fullscreen' in patch) win?.setFullScreen(!!settings.fullscreen);
     if ('theme' in patch || 'communityTheme' in patch) themeChanged();
+    if ('localApi' in patch) syncLocalApi();
     return settings;
   });
 }
@@ -643,6 +671,7 @@ if (!app.requestSingleInstanceLock()) {
     games = readJson('games.json', []);
     setupIpc();
     watchThemes();
+    syncLocalApi();
     if (!SMOKE) applyAutostart();
     createWindow();
     if (SMOKE) return smoke();
@@ -674,6 +703,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('window-all-closed', () => app.quit());
   app.on('will-quit', () => {
     globalShortcut.unregisterAll();
+    localApiServer?.stop();
     if (session?.frozen) freezeGame(session.game, false); // never leave a game paused or muted behind us
     if (session?.away && session.muted) setMuted(session.game, false);
   });

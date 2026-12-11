@@ -14,14 +14,15 @@ function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.
 
 // Discord message card: who, where, what.
 function dcCard(n) {
-  const c = el('div', 'note dc');
+  const integ = n.kind === 'integration'; // same layout, without the Discord logo
+  const c = el('div', integ ? 'note dc int' : 'note dc');
   c.style.setProperty('--t', dur(n) + 'ms');
   const h = el('header');
-  h.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.3 5.6A16.5 16.5 0 0 0 15.2 4.3l-.5 1a15 15 0 0 0-5.4 0l-.5-1a16.5 16.5 0 0 0-4.1 1.3C2.1 9.5 1.4 13.3 1.8 17a16.6 16.6 0 0 0 5 2.5l1.1-1.7a10.7 10.7 0 0 1-1.7-.8l.4-.3a11.8 11.8 0 0 0 10.8 0l.4.3c-.5.3-1.1.6-1.7.8l1.1 1.7a16.6 16.6 0 0 0 5-2.5c.5-4.3-.8-8-2.9-11.4zM8.7 14.8c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2zm6.6 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2z" fill="currentColor"/></svg>';
-  h.append(el('span', null, 'Discord'), el('span', 'where', n.where || ''));
+  if (!integ) h.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.3 5.6A16.5 16.5 0 0 0 15.2 4.3l-.5 1a15 15 0 0 0-5.4 0l-.5-1a16.5 16.5 0 0 0-4.1 1.3C2.1 9.5 1.4 13.3 1.8 17a16.6 16.6 0 0 0 5 2.5l1.1-1.7a10.7 10.7 0 0 1-1.7-.8l.4-.3a11.8 11.8 0 0 0 10.8 0l.4.3c-.5.3-1.1.6-1.7.8l1.1 1.7a16.6 16.6 0 0 0 5-2.5c.5-4.3-.8-8-2.9-11.4zM8.7 14.8c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2zm6.6 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2z" fill="currentColor"/></svg>';
+  h.append(...(integ ? [] : [el('span', null, 'Discord')]), el('span', 'where', n.where || ''));
   const av = el('div', 'av');
   const letter = () => el('span', 'letter', (n.title || '?').trim()[0]?.toUpperCase() || '?');
-  if (n.logo) { const l = letter(); l.innerHTML = h.querySelector('svg').outerHTML; av.append(l); av.classList.add('logo'); }
+  if (n.logo && !integ) { const l = letter(); l.innerHTML = h.querySelector('svg').outerHTML; av.append(l); av.classList.add('logo'); }
   else if (n.icon) { const im = el('img'); im.alt = ''; im.src = n.icon; im.onerror = () => im.replaceWith(letter()); av.append(im); } else av.append(letter());
   const t = el('div');
   t.append(el('b', null, n.title));
@@ -32,7 +33,7 @@ function dcCard(n) {
 }
 
 function card(n) {
-  if (n.kind === 'discord') return dcCard(n);
+  if (n.kind === 'discord' || n.kind === 'integration') return dcCard(n);
   const c = el('div', 'note');
   c.style.setProperty('--t', dur(n) + 'ms');
   if (n.palette) { c.style.setProperty('--accent', n.palette.accent); c.style.setProperty('--bg', n.palette.bg); }
@@ -65,7 +66,7 @@ async function next() {
   const stack = document.getElementById('stack');
   stack.dataset.pos = n.pos || 'tr';
   stack.append(c);
-  sfx(n.kind === 'ach' ? 'unlock' : n.kind === 'discord' ? 'message' : 'remind');
+  sfx(n.kind === 'ach' ? 'unlock' : n.kind === 'discord' || n.kind === 'integration' ? 'message' : 'remind');
   await new Promise((r) => setTimeout(r, dur(n)));
   c.classList.add('out');
   await new Promise((r) => setTimeout(r, 400));
