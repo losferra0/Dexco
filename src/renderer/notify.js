@@ -3,7 +3,7 @@
 const L = window.launcher;
 const queue = [];
 let showing = false;
-const SHOW_MS = 6000;
+const dur = (n) => n.ms || 6000;
 const ICONS = {
   ach: '<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H4.5v1.5A3.5 3.5 0 0 0 8 11M16 6h3.5v1.5A3.5 3.5 0 0 1 16 11M12 13v4M8.5 20h7M10 17h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
   discord: '<path d="M8.5 6.5c-1.6.3-3 .8-4.2 1.6C2.9 11.7 2.6 15 3 18.2c1.6 1.2 3.2 1.9 4.7 2.3l1-1.8c-.6-.2-1.2-.5-1.7-.9M15.5 6.5c1.6.3 3 .8 4.2 1.6 1.4 3.6 1.7 6.9 1.3 10.1-1.6 1.2-3.2 1.9-4.7 2.3l-1-1.8c.6-.2 1.2-.5 1.7-.9M7 17.1c3.2 1.6 6.8 1.6 10 0M8.6 7.2c2.3-.6 4.5-.6 6.8 0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9.3" cy="13" r="1.4" fill="currentColor"/><circle cx="14.7" cy="13" r="1.4" fill="currentColor"/>',
@@ -15,7 +15,7 @@ function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.
 // Discord message card: who, where, what.
 function dcCard(n) {
   const c = el('div', 'note dc');
-  c.style.setProperty('--t', SHOW_MS + 'ms');
+  c.style.setProperty('--t', dur(n) + 'ms');
   const h = el('header');
   h.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.3 5.6A16.5 16.5 0 0 0 15.2 4.3l-.5 1a15 15 0 0 0-5.4 0l-.5-1a16.5 16.5 0 0 0-4.1 1.3C2.1 9.5 1.4 13.3 1.8 17a16.6 16.6 0 0 0 5 2.5l1.1-1.7a10.7 10.7 0 0 1-1.7-.8l.4-.3a11.8 11.8 0 0 0 10.8 0l.4.3c-.5.3-1.1.6-1.7.8l1.1 1.7a16.6 16.6 0 0 0 5-2.5c.5-4.3-.8-8-2.9-11.4zM8.7 14.8c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2zm6.6 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2z" fill="currentColor"/></svg>';
   h.append(el('span', null, 'Discord'), el('span', 'where', n.where || ''));
@@ -34,7 +34,7 @@ function dcCard(n) {
 function card(n) {
   if (n.kind === 'discord') return dcCard(n);
   const c = el('div', 'note');
-  c.style.setProperty('--t', SHOW_MS + 'ms');
+  c.style.setProperty('--t', dur(n) + 'ms');
   if (n.palette) { c.style.setProperty('--accent', n.palette.accent); c.style.setProperty('--bg', n.palette.bg); }
   const art = el('div', 'art');
   if (n.art) art.style.backgroundImage = bgUrl(n.art);
@@ -62,9 +62,11 @@ async function next() {
   if (!n) { L.notifyIdle(); return; }
   showing = true;
   const c = card(n);
-  document.getElementById('stack').append(c);
+  const stack = document.getElementById('stack');
+  stack.dataset.pos = n.pos || 'tr';
+  stack.append(c);
   sfx(n.kind === 'ach' ? 'unlock' : n.kind === 'discord' ? 'message' : 'remind');
-  await new Promise((r) => setTimeout(r, SHOW_MS));
+  await new Promise((r) => setTimeout(r, dur(n)));
   c.classList.add('out');
   await new Promise((r) => setTimeout(r, 400));
   c.remove();

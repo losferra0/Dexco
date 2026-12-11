@@ -31,6 +31,8 @@ const DEFAULT_SETTINGS = {
   // in game
   notifyAch: true, remind: true, remindFirst: 120, remindEvery: 60, muteAway: true, freezeAway: true, discordNotify: true, discordLinked: false,
   medalClipKey: 'F8', medalShotKey: '',
+  // more
+  cardSize: 'm', clock: '24', intro: true, saverMinutes: 10, swapAB: false, stick: 'mid', notifyPos: 'tr', notifySeconds: 6,
 };
 // Fixed themes (Settings > Aspetto): accent + background.
 const THEMES = {
@@ -73,6 +75,7 @@ function writeJson(name, data) {
 
 let win = null;
 let settings = DEFAULT_SETTINGS;
+const notifyStyle = () => notify.style({ pos: settings.notifyPos, ms: settings.notifySeconds * 1000 });
 let games = [];
 let ownStats = {}; // { [gameId]: { playtimeMinutes, lastPlayed } } tracked by this launcher
 let refreshing = null;
@@ -488,6 +491,7 @@ function setupIpc() {
     settings = { ...settings, ...patch };
     writeJson('settings.json', settings);
     if ('lang' in patch) setLang(settings.lang);
+    notifyStyle();
     applyAutostart();
     if ('fullscreen' in patch) win?.setFullScreen(!!settings.fullscreen);
     return settings;
@@ -531,7 +535,7 @@ async function smoke() {
     const left = await win.webContents.executeJavaScript(`(async () => {
       const seen = new Set(), grab = () => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
         for (let n; (n = w.nextNode());) { const k = n.nodeValue.trim(); if (k && n.parentElement.offsetParent !== null) seen.add(k); } };
-      grab(); openSettings(); for (let i = 0; i < 8; i++) { sset.cat = i; drawSettings(); grab(); } closeSettings();
+      grab(); openSettings(); for (let i = 0; i < settingCats().length; i++) { sset.cat = i; drawSettings(); grab(); } closeSettings();
       return LANG + ' ' + JSON.stringify([...seen].filter((k) => DICT[k] || /\\b(il|della|giochi|gioco|non|per|che|sono|ancora)\\b/i.test(k)));
     })()`);
     console.log(`[smoke] lingua, testi non tradotti: ${left}`);
@@ -584,6 +588,7 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     settings = { ...DEFAULT_SETTINGS, ...readJson('settings.json', {}) };
     setLang(settings.lang);
+    notifyStyle();
     ownStats = readJson('stats.json', {});
     games = readJson('games.json', []);
     setupIpc();
@@ -596,7 +601,8 @@ if (!app.requestSingleInstanceLock()) {
     // so the page doesn't see the pad) B goes back.
     gamepad.start({
       onToggle: toggleOverlay,
-      onNav: (a) => { if (overlay.isOpen()) overlay.send(a); else if (a === 'back') win?.webContents.send('discord:back'); },
+      onNav: (a) => {
+        if (settings.swapAB && (a === 'ok' || a === 'back')) a = a === 'ok' ? 'back' : 'ok'; if (overlay.isOpen()) overlay.send(a); else if (a === 'back') win?.webContents.send('discord:back'); },
       wantNav: () => overlay.isOpen() || (!!win && discord.isShownIn(win)),
     });
     setupDiscord();

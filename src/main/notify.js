@@ -5,6 +5,7 @@ const path = require('path');
 
 let nw = null;
 let ready = null;
+let look = {}; // { pos, ms } from Settings › Notifiche
 
 function create() {
   const { bounds } = screen.getPrimaryDisplay();
@@ -27,11 +28,11 @@ function create() {
 async function push(n) {
   if (!nw) await create(); else await ready;
   nw.setBounds(screen.getPrimaryDisplay().bounds);
-  nw.webContents.send('notify:show', n);
+  nw.webContents.send('notify:show', { ...look, ...n });
   if (!nw.isVisible()) nw.showInactive();
   nw.moveTop();
 }
 
 ipcMain.handle('notify:idle', () => nw?.hide()); // the page's queue is empty
 
-module.exports = { push };
+module.exports = { push, style: (o) => { look = o; } };

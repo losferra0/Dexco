@@ -463,7 +463,7 @@ async function toggleFav() {
   sfx(favs.has(g.id) ? 'ok' : 'back');
   favLabel();
   $('detail-fav').classList.add('pop'); setTimeout(() => $('detail-fav').classList.remove('pop'), 250);
-  try { st.settings = await L.setSettings({ favorites: st.settings.favorites }); } catch { toast('Impossibile salvare i preferiti'); }
+  try { st.settings = await L.setSettings({ favorites: st.settings.favorites }); } catch { toast(t('Impossibile salvare i preferiti')); }
   setGames(st.games); // stars on the cards
 }
 $('detail-fav').onclick = () => toggleFav();
@@ -577,14 +577,14 @@ L.onGameState?.(({ id, state }) => {
     endLaunch();
     showSection('play');
     $('detail').animate([{ opacity: 0, transform: 'scale(1.02)' }, { opacity: 1, transform: 'none' }], { duration: reduced ? 0 : 500, easing: E });
-  } else if (state === 'failed') { endLaunch(); toast('Il gioco non risulta avviato.'); }
+  } else if (state === 'failed') { endLaunch(); toast(t('Il gioco non risulta avviato.')); }
 });
 
 let refreshing = false;
 async function refresh() {
   if (refreshing) return;
   refreshing = true; $('status').textContent = t('Aggiornamento librerie…');
-  try { setGames(await L.refreshGames()); } catch (e) { toast('Aggiornamento non riuscito'); $('status').textContent = ''; }
+  try { setGames(await L.refreshGames()); } catch (e) { toast(t('Aggiornamento non riuscito')); $('status').textContent = ''; }
   refreshing = false;
 }
 function stamp() { $('status').textContent = t('Aggiornato alle {time}', { time: new Date().toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) }); }
@@ -619,6 +619,8 @@ const SICON = {
   look: '<path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.3 0 1.8-.9 1.4-1.9-.5-1.2.2-2.3 1.5-2.3h1.6a4 4 0 0 0 4-4c0-4.9-3.8-8.8-8.5-8.8z"/><circle cx="7.8" cy="11" r="1.2"/><circle cx="10.5" cy="7.4" r="1.2"/><circle cx="15" cy="7.8" r="1.2"/>',
   library: '<path d="M4 4.5h6.5v6.5H4zM13.5 4.5H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z"/>',
   ingame: '<path d="M7 8.5h10a4 4 0 0 1 3.9 4.8l-.8 3.6a2 2 0 0 1-3.5.8L14.9 16H9.1l-1.7 1.7a2 2 0 0 1-3.5-.8l-.8-3.6A4 4 0 0 1 7 8.5zM8 11v3M6.5 12.5h3"/><circle cx="15.5" cy="12" r=".6"/><circle cx="17" cy="13.6" r=".6"/>',
+  controller: '<path d="M9.5 3.5h5v6h6v5h-6v6h-5v-6h-6v-5h6z"/>',
+  notify: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0"/>',
   sound: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
   account: '<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c.8-3.6 3.8-5.5 7.5-5.5s6.7 1.9 7.5 5.5"/>',
   info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8v.4"/>',
@@ -640,6 +642,8 @@ function settingCats() {
         set: async (v) => { await save({ lang: v }); localStorage.setItem('lang', v); location.reload(); } },
       toggle(t('Avvio con Windows'), t('Apri il launcher all’accensione del PC.'), 'autostart'),
       toggle(t('Schermo intero'), t('Occupa tutto lo schermo, come una console.'), 'fullscreen'),
+      toggle(t('Animazione di avvio'), t('Il logo animato all’apertura del launcher.'), 'intro'),
+      choice(t('Salvaschermo'), t('Dopo quanto tempo senza usare il launcher partono le clip Medal del gioco selezionato.'), 'saverMinutes', [[0, t('Mai')], ...[5, 10, 20, 30].map((m) => [m, t('dopo {t}', { t: mins(m) })])]),
       choice(t('Aggiorna le librerie'), t('Ogni quanto cercare giochi installati o rimossi.'), 'refreshMinutes', REFRESH_STEPS.map((m) => [m, t('ogni {n} min', { n: m })])),
       { type: 'action', label: t('Aggiorna ora'), desc: t('Rileggi subito Steam, Epic, Xbox, EA e Ubisoft.'), btn: t('Aggiorna'), run: () => { closeSettings(); refresh(); } },
       { type: 'action', label: t('Esci dal launcher'), btn: t('Esci'), danger: true, run: () => L.quit() },
@@ -649,6 +653,8 @@ function settingCats() {
       ...(s.theme === 'fixed' ? [{ type: 'color', label: t('Colore del tema'), value: s.accent, options: Object.entries(appInfo.themes || {}), set: (v) => save({ accent: v }) }] : []),
       toggle(t('Sfondo del gioco in home'), t('Mostra l’immagine del gioco selezionato dietro alla home.'), 'homeBg'),
       choice(t('Animazioni'), t('Ridotte: passaggi istantanei, meno movimento.'), 'motion', [['full', t('Complete')], ['reduced', t('Ridotte')]]),
+      choice(t('Dimensione copertine'), t('Più piccole: più giochi sullo schermo.'), 'cardSize', [['s', t('Piccole')], ['m', t('Medie')], ['l', t('Grandi')]]),
+      choice(t('Orologio'), null, 'clock', [['24', t('24 ore')], ['12', t('12 ore')], ['off', t('Nascosto')]]),
       choice(t('Dimensione interfaccia'), t('Più grande per giocare dal divano.'), 'uiScale', [[90, '90%'], [100, '100%'], [110, '110%'], [125, '125%'], [150, '150%']]),
     ] },
     { id: 'library', label: t('Libreria'), rows: () => [
@@ -661,19 +667,28 @@ function settingCats() {
     { id: 'ingame', label: t('In gioco'), rows: () => [
       { type: 'info', label: t('Menu in gioco'), desc: t('Apre l’overlay sopra al gioco.'), value: t('Alt+Maiusc+G · tasto Xbox') },
       { type: 'action', label: t('Anteprima menu in gioco'), desc: t('Apre l’overlay con il gioco selezionato, senza avviarlo.'), btn: t('Prova'), run: () => L.previewOverlay(byId(st.focusId)?.id || st.home[0]?.id) },
-      { type: 'action', label: t('Anteprima notifica obiettivo'), desc: t('Mostra un obiettivo sbloccato con i colori del gioco selezionato.'), btn: t('Prova'), run: () => L.previewNotify(byId(st.focusId)?.id || st.home[0]?.id) },
-      { type: 'action', label: t('Anteprima notifica Discord'), desc: t('Mostra un messaggio di Discord di prova.'), btn: t('Prova'), run: () => L.previewDiscord() },
-      { type: 'action', label: t('Prova notifica dentro al gioco'), desc: t('Avvia il gioco (es. Red Dead Redemption 2), torna qui, premi Prova e rientra nel gioco: dopo 10 secondi arriva un obiettivo di prova sopra al gioco.'), btn: t('Prova tra 10 s'), run: () => L.previewNotify(st.playing?.id || byId(st.focusId)?.id, 10000) },
+      toggle(t('Metti in pausa il gioco in libreria'), t('Quando torni alla libreria dall’overlay il gioco si ferma (la storia non va avanti) fino a quando riprendi. Non vale per i giochi con anti-cheat.'), 'freezeAway'),
+      toggle(t('Silenzia il gioco in libreria'), t('Quando torni alla libreria dall’overlay, l’audio del gioco si ferma fino a quando riprendi.'), 'muteAway'),
+      choice(t('Medal: tasto clip'), t('Lo stesso tasto impostato in Medal.'), 'medalClipKey', MEDAL_KEYS.map((k) => [k, k || t('Nessuno')])),
+      choice(t('Medal: tasto screenshot'), t('Lo stesso tasto impostato in Medal.'), 'medalShotKey', MEDAL_KEYS.map((k) => [k, k || t('Nessuno')])),
+    ] },
+    { id: 'controller', label: t('Controller'), rows: () => [
+      toggle(t('Inverti A e B'), t('Conferma con B e torna indietro con A, come sulle console Nintendo. Vale anche nell’overlay.'), 'swapAB'),
+      choice(t('Sensibilità stick'), t('Quanto inclinare lo stick per muoverti nei menu.'), 'stick', [['high', t('Alta')], ['mid', t('Media')], ['low', t('Bassa')]]),
+    ] },
+    { id: 'notify', label: t('Notifiche'), rows: () => [
+      { type: 'choice', label: t('Posizione'), desc: t('Angolo dello schermo dove compaiono le notifiche.'), value: s.notifyPos, options: [['tr', t('In alto a destra')], ['tl', t('In alto a sinistra')], ['br', t('In basso a destra')], ['bl', t('In basso a sinistra')]],
+        set: async (v) => { await save({ notifyPos: v }); L.previewNotify(byId(st.focusId)?.id || st.home[0]?.id); } },
+      choice(t('Durata'), t('Per quanto resta visibile ogni notifica.'), 'notifySeconds', [4, 6, 8, 10].map((n) => [n, t('{n} secondi', { n })])),
       toggle(t('Notifiche obiettivi'), t('Mostra un avviso con i colori del gioco quando sblocchi un obiettivo.'), 'notifyAch'),
       toggle(t('Promemoria pausa'), t('Ti ricorda da quanto stai giocando.'), 'remind'),
       ...(s.remind ? [
         choice(t('Primo promemoria'), null, 'remindFirst', [60, 90, 120, 180, 240].map((m) => [m, t('dopo {t}', { t: mins(m) })])),
         choice(t('Poi ripeti'), null, 'remindEvery', [30, 60, 90, 120].map((m) => [m, t('ogni {t}', { t: mins(m) })])),
       ] : []),
-      toggle(t('Metti in pausa il gioco in libreria'), t('Quando torni alla libreria dall’overlay il gioco si ferma (la storia non va avanti) fino a quando riprendi. Non vale per i giochi con anti-cheat.'), 'freezeAway'),
-      toggle(t('Silenzia il gioco in libreria'), t('Quando torni alla libreria dall’overlay, l’audio del gioco si ferma fino a quando riprendi.'), 'muteAway'),
-      choice(t('Medal: tasto clip'), t('Lo stesso tasto impostato in Medal.'), 'medalClipKey', MEDAL_KEYS.map((k) => [k, k || t('Nessuno')])),
-      choice(t('Medal: tasto screenshot'), t('Lo stesso tasto impostato in Medal.'), 'medalShotKey', MEDAL_KEYS.map((k) => [k, k || t('Nessuno')])),
+      { type: 'action', label: t('Anteprima notifica obiettivo'), desc: t('Mostra un obiettivo sbloccato con i colori del gioco selezionato.'), btn: t('Prova'), run: () => L.previewNotify(byId(st.focusId)?.id || st.home[0]?.id) },
+      { type: 'action', label: t('Anteprima notifica Discord'), desc: t('Mostra un messaggio di Discord di prova.'), btn: t('Prova'), run: () => L.previewDiscord() },
+      { type: 'action', label: t('Prova notifica dentro al gioco'), desc: t('Avvia il gioco (es. Red Dead Redemption 2), torna qui, premi Prova e rientra nel gioco: dopo 10 secondi arriva un obiettivo di prova sopra al gioco.'), btn: t('Prova tra 10 s'), run: () => L.previewNotify(st.playing?.id || byId(st.focusId)?.id, 10000) },
     ] },
     { id: 'sound', label: t('Suoni'), rows: () => [
       { type: 'toggle', label: t('Suoni dell’interfaccia'), desc: t('Avvio, movimento, conferma, notifiche.'), on: local('sounds', '1') !== '0', set: (v) => { localStorage.setItem('sounds', v ? '1' : '0'); sfx('ok'); drawSettings(); } },
@@ -682,11 +697,11 @@ function settingCats() {
     ] },
     { id: 'account', label: t('Account'), rows: () => [
       st.epic
-        ? { type: 'action', label: 'Epic Games', desc: t('Collegato come {name}. Serve per gli obiettivi Epic.', { name: st.epic.displayName }), btn: t('Esci'), danger: true, run: async () => { await L.epicLogout(); st.epic = null; toast('Account Epic scollegato.'); drawSettings(); } }
+        ? { type: 'action', label: 'Epic Games', desc: t('Collegato come {name}. Serve per gli obiettivi Epic.', { name: st.epic.displayName }), btn: t('Esci'), danger: true, run: async () => { await L.epicLogout(); st.epic = null; toast(t('Account Epic scollegato.')); drawSettings(); } }
         : { type: 'action', label: 'Epic Games', desc: t('Accedi per vedere i tuoi obiettivi Epic (la password la scrivi sulla pagina di Epic).'), btn: t('Accedi'), run: epicLogin },
       st.discord?.linked
         ? { type: 'action', label: 'Discord', desc: t('Collegato. Chat, server e chiamate dal pulsante Discord nella home e dall’overlay in gioco.'), btn: t('Esci'), danger: true,
-          run: async () => { await L.discordLogout(); toast('Account Discord scollegato.'); drawSettings(); } }
+          run: async () => { await L.discordLogout(); toast(t('Account Discord scollegato.')); drawSettings(); } }
         : { type: 'action', label: 'Discord', desc: t('Accedi con il tuo account sulla pagina ufficiale di Discord (email e password le scrivi lì, oppure inquadri il QR con l’app).'), btn: t('Collega'),
           run: () => { closeSettings(); setTimeout(openDiscord, 50); } },
       toggle(t('Notifiche di Discord'), t('Messaggi non letti come pop-up, anche sopra al gioco.'), 'discordNotify'),
@@ -707,7 +722,7 @@ function discordRpcRow() {
   const STATE = { on: r.user ? t('Attive per {user}: vedi chi scrive e cosa.', { user: r.user }) : t('Attive: vedi chi scrive e cosa.'), waiting: t('In attesa: apri l’app Discord sul PC (non basta quella nel launcher).'),
     authorizing: t('Conferma la richiesta nella finestra dell’app Discord.'), error: t('Errore: {error}. Ricontrolla Client ID e Secret.', { error: r.error }) };
   if (!r.configured) return { type: 'action', label: t('Notifiche dettagliate'), desc: t('Mostra chi ti scrive e il testo del messaggio. Serve l’app Discord sul PC e una tua applicazione Discord (5 minuti, una volta sola).'), btn: t('Configura'), run: discordRpcSetup };
-  return { type: 'action', label: t('Notifiche dettagliate'), desc: STATE[r.state] || t('Connessione…'), btn: t('Rimuovi'), danger: true, run: async () => { await L.discordRpcReset(); toast('Notifiche dettagliate rimosse.'); } };
+  return { type: 'action', label: t('Notifiche dettagliate'), desc: STATE[r.state] || t('Connessione…'), btn: t('Rimuovi'), danger: true, run: async () => { await L.discordRpcReset(); toast(t('Notifiche dettagliate rimosse.')); } };
 }
 async function discordRpcSetup() {
   const guide = [
@@ -722,7 +737,7 @@ async function discordRpcSetup() {
   if (!v) return;
   const err = await L.discordRpcSetup({ clientId: v[0], clientSecret: v[1] });
   if (err) { toast(err); return; }
-  toast('Ora conferma nella finestra dell’app Discord.');
+  toast(t('Ora conferma nella finestra dell’app Discord.'));
 }
 
 async function epicLogin() {
@@ -737,7 +752,7 @@ async function save(patch) {
   st.settings = { ...st.settings, ...patch };
   applySettings();
   drawSettings();
-  try { await L.setSettings(patch); } catch { toast('Impossibile salvare le impostazioni'); }
+  try { await L.setSettings(patch); } catch { toast(t('Impossibile salvare le impostazioni')); }
 }
 
 // Settings that change the look/behavior of the launcher itself.
@@ -747,6 +762,9 @@ function applySettings() {
   document.documentElement.style.fontSize = `calc(clamp(14px, 1.2vw, 26px) * ${(Number(s.uiScale) || 100) / 100})`;
   reduced = sysReduced || s.motion === 'reduced';
   body.classList.toggle('calm', reduced);
+  body.dataset.card = s.cardSize || 'm';
+  body.classList.toggle('swap', !!s.swapAB);
+  tick(); saverArm();
   const fixed = s.theme === 'fixed' && appInfo.themes?.[s.accent];
   if (fixed) { body.style.setProperty('--accent', fixed.accent); body.style.setProperty('--bg', fixed.bg); }
   else { const g = st.cur && topView() === 'detail' ? st.cur : byId(st.focusId); if (g) theme(g); }
@@ -959,7 +977,8 @@ $('grid').addEventListener('click', (e) => { const i = indexIn($('grid'), e); if
 // Gamepad: poll every frame, D-pad/left stick with repeat, buttons fire on press
 const BTN = { 0: 'ok', 1: 'back', 2: 'refresh', 3: 'search', 4: 'prevTab', 5: 'nextTab', 6: 'sortPrev', 7: 'sortNext', 8: 'discord', 9: 'settings', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
 const REPEAT = new Set(['up', 'down', 'left', 'right']);
-const DEAD = 0.5, DELAY = 350, RATE = 90;
+const DELAY = 350, RATE = 90;
+const STICK = { high: 0.3, mid: 0.5, low: 0.7 }; // dead zone per sensitivity
 const held = {}; // action -> next fire time (0 = fired once, no repeat)
 // Controller family, for the button glyphs shown in the UI (B / ○ / A for "back", LB / L1 / L for tabs).
 const padType = (id) => (/054c|dualsense|dualshock|playstation/i.test(id) ? 'ps' : /057e|nintendo|pro controller|joy-con/i.test(id) ? 'ns' : 'xbox');
@@ -971,7 +990,8 @@ function poll(t) {
   // Ignore input while another window (e.g. the game) has focus.
   if (document.hasFocus()) for (const p of pads) {
     body.dataset.pad = padType(p.id);
-    for (const [i, a] of Object.entries(BTN)) if (p.buttons[i]?.pressed) down.add(a);
+    const swap = st.settings.swapAB, DEAD = STICK[st.settings.stick] || 0.5;
+    for (const [i, a] of Object.entries(BTN)) if (p.buttons[i]?.pressed) down.add(swap && a === 'ok' ? 'back' : swap && a === 'back' ? 'ok' : a);
     const [x = 0, y = 0] = p.axes;
     if (Math.abs(x) > DEAD && Math.abs(x) >= Math.abs(y)) down.add(x < 0 ? 'left' : 'right');
     else if (Math.abs(y) > DEAD) down.add(y < 0 ? 'up' : 'down');
@@ -985,7 +1005,11 @@ function poll(t) {
 requestAnimationFrame(poll);
 
 // ---------- boot ----------
-function tick() { $('clock').textContent = new Date().toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }); }
+function tick() {
+  const c = st.settings.clock || '24';
+  $('clock').hidden = c === 'off';
+  $('clock').textContent = new Date().toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', hour12: c === '12' });
+}
 tick(); setInterval(tick, 10000);
 setInput('kb');
 L.onGamesUpdated((g) => { stamp(); setGames(g); });
@@ -1004,6 +1028,7 @@ L.listGames().then(setGames, () => setGames([]));
 $('intro').querySelector('.i-word').append(...[...'Dexco'].map((ch) => el('span', null, ch)));
 async function intro() {
   if (st.intro) return;
+  if (st.settings.intro === false) { st.introPlayed = true; return; }
   st.intro = st.introPlayed = true;
   const box = $('intro'), q = (s) => box.querySelector(s);
   box.hidden = false;
@@ -1036,10 +1061,9 @@ L.onIntro?.(() => intro());
 // ---------- idle screensaver ----------
 // Left alone on a game (its page, or focused in home): its Medal clips play full screen, muted, one after
 // another, with only its logo bottom-left. Games without clips: nothing. Any input ends it.
-const SAVER_AFTER = 10 * 60 * 1000;
 const CLIP_MAX = 25 * 1000; // long clips are cut
 const saver = { t: null, on: false, list: [], i: 0, next: null, cur: 0 };
-function saverArm() { clearTimeout(saver.t); saver.t = setTimeout(saverStart, SAVER_AFTER); }
+function saverArm() { clearTimeout(saver.t); const m = st.settings.saverMinutes ?? 10; if (m) saver.t = setTimeout(saverStart, m * 60 * 1000); }
 function saverWake() {
   saverArm();
   if (!saver.on) return false;

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Settings
+- New **Controller** page: swap A and B (also in the overlay), stick sensitivity.
+- New **Notifications** page: position (any corner), duration, plus the achievement and break reminder options.
+- Appearance: cover size and clock (24-hour, 12-hour or hidden).
+- General: start-up animation on or off, screensaver delay (or never).
+
 ## 0.1.0 – 2026-12-11
 
 First public version of Dexco.

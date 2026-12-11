@@ -99,7 +99,12 @@ main { display: flex; flex-direction: column; justify-content: flex-end; min-hei
    Desktop (mouse/keyboard): "‹ Indietro", window buttons, always-visible search, quick ▶ on cards. */
 body { --gb: 'B'; --gbc: #c8423a; --gl: 'LB'; --gr: 'RB'; --gy: 'Y'; --glt: 'LT'; --grt: 'RT'; --gv: '⧉'; }
 body[data-pad="ps"] { --gb: '○'; --gbc: #d0566b; --gl: 'L1'; --gr: 'R1'; --gy: '△'; --glt: 'L2'; --grt: 'R2'; --gv: 'Share'; }
+body[data-card="s"] { --card-w: 8.5rem; }
+body[data-card="l"] { --card-w: 12rem; }
 body[data-pad="ns"] { --gb: 'A'; --gbc: #4a4f57; --gl: 'L'; --gr: 'R'; --gy: 'X'; --glt: 'ZL'; --grt: 'ZR'; --gv: '−'; }
+body.swap { --gb: 'A'; --gbc: #3d9b4a; }
+body.swap[data-pad="ps"] { --gb: '✕'; --gbc: #5a7fd6; }
+body.swap[data-pad="ns"] { --gb: 'B'; }
 .g-back::before { content: '‹'; margin-right: .4rem; }
 body[data-input="pad"] .g-back::before {
   content: var(--gb); display: inline-grid; place-items: center; width: 1.45rem; height: 1.45rem; margin: -.2rem .55rem -.2rem -.3rem;
