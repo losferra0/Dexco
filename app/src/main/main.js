@@ -97,20 +97,21 @@ let localApiError = null;
 let localApiBusy = Promise.resolve();
 function syncLocalApi() {
   localApiBusy = localApiBusy.then(async () => {
-    if (localApiServer && !settings.localApi) { await localApiServer.stop(); localApiServer = null; }
-    localApiError = null;
-    if (SMOKE || !settings.localApi || localApiServer) return;
-    if (!settings.localApiToken) {
-      settings = { ...settings, localApiToken: crypto.randomBytes(16).toString('hex') };
-      writeJson('settings.json', settings);
-    }
     try {
+      if (localApiServer && !settings.localApi) { await localApiServer.stop(); localApiServer = null; }
+      localApiError = null;
+      if (SMOKE || !settings.localApi || localApiServer) return;
+      if (!settings.localApiToken) {
+        settings = { ...settings, localApiToken: crypto.randomBytes(16).toString('hex') };
+        writeJson('settings.json', settings);
+      }
       localApiServer = await localApi.start({
         token: settings.localApiToken,
-        onNotify: ({ title, text, source }) => notify.push({ kind: 'integration', title, text, where: source || t('Notifica locale') }),
+        // `source` is chosen by the caller: show it next to the fixed label so it can't pass for Dexco or Discord.
+        onNotify: ({ title, text, source }) => notify.push({ kind: 'integration', title, text, where: source ? `${source} · ${t('Notifica locale')}` : t('Notifica locale') }),
       });
     } catch (e) { localApiError = e.message; console.error('[localApi] cannot start:', e.message); }
-  });
+  }).catch((e) => console.error('[localApi]', e));
   return localApiBusy;
 }
 

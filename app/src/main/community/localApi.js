@@ -34,9 +34,10 @@ function parse(raw) {
   };
 }
 
-function start({ port = 47801, token, onNotify } = {}) {
+function start({ port = 47801, token, onNotify, now = Date.now } = {}) {
   if (typeof token !== 'string' || !token) return Promise.reject(new Error('token required'));
-  const limit = makeLimiter(5000);
+  const limitSource = makeLimiter(5000); // per source, so one chatty caller can't drown the others
+  const limitAll = makeLimiter(1000); // across all sources: `source` is client-chosen, so it can't be the only limit
   const send = (res, code) => { res.writeHead(code, { Connection: 'close' }); res.end(); };
 
   const server = http.createServer((req, res) => {
@@ -60,7 +61,8 @@ function start({ port = 47801, token, onNotify } = {}) {
       done = true;
       const n = parse(Buffer.concat(chunks).toString('utf8'));
       if (!n) return send(res, 400);
-      if (!limit(n.source || 'local')) return send(res, 429);
+      const t = now();
+      if (!limitSource(n.source || 'local', t) || !limitAll('all', t)) return send(res, 429);
       try { onNotify?.(n); } catch (e) { console.error('[localApi] onNotify:', e.message); }
       send(res, 204);
     });

@@ -5,14 +5,15 @@ const { start } = require('../src/main/community/localApi');
 const TOKEN = 'secret-token';
 async function boot() {
   const got = [];
-  const srv = await start({ port: 0, token: TOKEN, onNotify: (n) => got.push(n) });
+  const clock = { t: 1000000 };
+  const srv = await start({ port: 0, token: TOKEN, onNotify: (n) => got.push(n), now: () => clock.t });
   const url = `http://127.0.0.1:${srv.port}/notify`;
   const post = (body, headers = {}) => fetch(url, {
     method: 'POST',
     headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json', ...headers },
     body: typeof body === 'string' ? body : JSON.stringify(body),
   });
-  return { srv, got, url, post };
+  return { srv, got, url, post, clock };
 }
 
 test('204 and notification delivered, fields truncated', async () => {
@@ -52,11 +53,26 @@ test('400 without title, bad json, or wrong content type', async () => {
 });
 
 test('429 on a second immediate call from the same source, other sources pass', async () => {
-  const { srv, post } = await boot();
+  const { srv, post, clock } = await boot();
   try {
     assert.strictEqual((await post({ title: 'a' })).status, 204);
     assert.strictEqual((await post({ title: 'b' })).status, 429);
+    clock.t += 1000;
     assert.strictEqual((await post({ title: 'c', source: 'other' })).status, 204);
+    clock.t += 4000; // 5000 after the first call
+    assert.strictEqual((await post({ title: 'd' })).status, 204);
+  } finally { await srv.stop(); }
+});
+
+test('global limit: varying source does not bypass it', async () => {
+  const { srv, got, post, clock } = await boot();
+  try {
+    assert.strictEqual((await post({ title: 'a', source: 's1' })).status, 204);
+    clock.t += 500;
+    assert.strictEqual((await post({ title: 'b', source: 's2' })).status, 429);
+    clock.t += 500;
+    assert.strictEqual((await post({ title: 'c', source: 's3' })).status, 204);
+    assert.strictEqual(got.length, 2);
   } finally { await srv.stop(); }
 });
 
