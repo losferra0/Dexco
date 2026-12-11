@@ -586,9 +586,11 @@ async function smokeCommunity() {
   const list = listThemes();
   console.log(`[smoke] temi: ${list.map((p) => `${p.id}=${p.ok ? 'ok' : p.error}`).join(', ')}`);
   await win.webContents.executeJavaScript("save({ theme: 'community', communityTheme: 'neon-night' })");
-  await wait(3000); // --accent is animated: wait for the transition to end
-  const accent = await win.webContents.executeJavaScript(`(() => { const v = getComputedStyle(document.body).getPropertyValue('--accent').trim(), m = /^rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)/.exec(v);
+  // Read from <html>: on <body> --accent is animated and may not have finished. Poll until two reads agree.
+  const read = () => win.webContents.executeJavaScript(`(() => { const v = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(), m = /^rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)/.exec(v);
     return m ? '#' + m.slice(1, 4).map((n) => (+n).toString(16).padStart(2, '0')).join('') : v; })()`);
+  let accent = '', prev = null;
+  for (let i = 0; i < 20 && accent !== prev; i++) { await wait(600); prev = accent; accent = await read(); }
   console.log(`[smoke] tema: ${accent}`);
 }
 
