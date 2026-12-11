@@ -7,15 +7,44 @@ const { pathToFileURL } = require('url');
 const MAX_CSS = 512 * 1024;
 const COLOR_RE = /^(#[0-9a-f]{3,8}|[a-z]+|(rgb|hsl)a?\([0-9a-z.,%\s/-]+\))$/i;
 
-// CSS escapes (\68, \000068 , \x) decoded, so "\68ttps://" is seen as "https://".
-function decodeEscapes(css) {
-  return css.replace(/\\(?:([0-9a-fA-F]{1,6})[ \t\n\r\f]?|(\r\n|[\n\r\f])|([^\n\r\f]))/g, (_m, hex, nl, ch) => {
-    if (nl) return '';
-    if (ch) return ch;
-    const n = parseInt(hex, 16);
-    if (!n || n > 0x10ffff || (n >= 0xd800 && n <= 0xdfff)) return '�';
-    return String.fromCodePoint(n);
-  });
+// Drops every declaration, rule or at-rule that has a backslash anywhere (CSS escapes can hide "url(" or "https:"
+// from the checks, and Chromium may decode them again). The rest of the stylesheet stays; no backslash survives.
+function dropEscaped(css) {
+  const out = [];
+  let i = 0;
+  const n = css.length;
+  while (i < n) {
+    let j = i, q = null, depth = 0, end = -1, kind = '';
+    for (; j < n; j++) {
+      const c = css[j];
+      if (q) { if (c === '\\') j++; else if (c === q) q = null; continue; }
+      if (c === '\\') { j++; continue; }
+      if (c === '"' || c === "'") q = c;
+      else if (c === '(') depth++;
+      else if (c === ')') depth = Math.max(0, depth - 1);
+      else if (depth === 0 && (c === ';' || c === '{' || c === '}')) { end = j; kind = c; break; }
+    }
+    if (end < 0) { const rest = css.slice(i); if (!rest.includes('\\')) out.push(rest); break; }
+    const head = css.slice(i, end);
+    if (kind === ';') { if (!head.includes('\\')) out.push(head + ';'); i = end + 1; }
+    else if (kind === '}') { i = end + 1; } // stray "}": dropped
+    else {
+      // block: find its matching "}"
+      let d = 0, k = end, qq = null;
+      for (; k < n; k++) {
+        const c = css[k];
+        if (qq) { if (c === '\\') k++; else if (c === qq) qq = null; continue; }
+        if (c === '\\') { k++; continue; }
+        if (c === '"' || c === "'") qq = c;
+        else if (c === '{') d++;
+        else if (c === '}' && --d === 0) break;
+      }
+      const body = css.slice(end + 1, Math.min(k, n));
+      if (!head.includes('\\')) out.push(head + '{' + dropEscaped(body) + '}');
+      i = k + 1;
+    }
+  }
+  return out.join('\n');
 }
 
 // Safe = a relative path with no "..", no scheme (http:, data:, C:), not rooted (/ or \), no control characters.
@@ -43,18 +72,17 @@ function closeParen(s, open) {
 }
 
 function stripOnce(css) {
-  let out = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  let out = css.replace(/\/\*[\s\S]*?\*\//g, ' '); // a comment separates tokens, it must not glue them
   out = out.replace(/@import\b[^;{}]*;?/gi, '');
   out = out.replace(URL_RE, (m, a, b, c) => (safeRelative(a ?? b ?? c ?? '') ? m : 'none'));
-  // image-set() / src(): kept only when every string inside is a safe relative path (their url() were checked above).
+  // image-set() / src(): only url(...) arguments are allowed (checked above); a bare string drops the whole function.
   const FN = /(?<![\w-])(?:-webkit-)?image-set\(|(?<![\w-])src\(/gi;
   let m;
   while ((m = FN.exec(out))) {
     const open = m.index + m[0].length - 1;
     const end = closeParen(out, open);
     const inner = end < 0 ? out.slice(open + 1) : out.slice(open + 1, end);
-    const strings = [...inner.matchAll(/"([^"]*)"|'([^']*)'/g)].map((x) => x[1] ?? x[2]);
-    const bad = end < 0 || strings.some((s) => !safeRelative(s));
+    const bad = end < 0 || /["']/.test(inner.replace(URL_RE, ''));
     if (bad) {
       out = out.slice(0, m.index) + 'none' + (end < 0 ? '' : out.slice(end + 1));
       FN.lastIndex = m.index + 4;
@@ -64,7 +92,7 @@ function stripOnce(css) {
 }
 
 function cleanCss(css) {
-  let out = decodeEscapes(String(css == null ? '' : css));
+  let out = dropEscaped(String(css == null ? '' : css));
   // Removing a piece can join the text around it into a new construct: repeat until nothing changes.
   for (let i = 0; i < 10; i++) {
     const next = stripOnce(out);

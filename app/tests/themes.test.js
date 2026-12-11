@@ -27,7 +27,8 @@ test('cleanCss removes remote urls however they are written', () => {
 test('cleanCss keeps relative urls and drops ones that climb out', () => {
   assert.ok(cleanCss('a{background:url(img/a.png)}').includes('img/a.png'));
   assert.ok(cleanCss('a{background:url("img/a.png")}').includes('img/a.png'));
-  assert.ok(cleanCss('a{background:image-set("img/a.png" 1x)}').includes('img/a.png'));
+  assert.ok(cleanCss('a{background:image-set(url(img/a.png) 1x)}').includes('img/a.png'));
+  assert.ok(!cleanCss('a{background:image-set("img/a.png" 1x)}').includes('img/a.png'));
   assert.ok(!cleanCss('a{background:url(../a.png)}').includes('a.png'));
   assert.ok(!cleanCss('a{background:url(img/../../a.png)}').includes('a.png'));
   assert.ok(!cleanCss('a{background:url(/a.png)}').includes('a.png'));
@@ -63,5 +64,24 @@ test('themeCss: font, css file and relative urls become file:/// inside the them
   assert.ok(!/x\.com|z\.css/.test(out));
   const esc = themeCss({ ok: true, dir, manifest: { font: '../evil.woff2', css: '../theme.css', colors: { mode: 'game' } } });
   assert.ok(!/evil/.test(esc) && !/@font-face/.test(esc));
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('cleanCss: escapes are dropped, never decoded', () => {
+  for (const css of ['a{background:u\\5c 72l(https://x.com/a.png)}', 'a{background:image-set("h\\5c 74tps://x.com/b.png" 1x)}']) {
+    const out = cleanCss(css);
+    assert.ok(!/x\.com/.test(out) && !out.includes('\\'), out);
+  }
+  const out = cleanCss('a{content:"\\""}\nb{color:red}\n.md\\:flex{color:blue}\nc{color:green;d:e\\f}');
+  assert.ok(!out.includes('\\') && !out.includes('content'));
+  assert.ok(out.includes('b{color:red}') && out.includes('color:green') && !out.includes('blue'));
+});
+
+test('themeCss: url() inside image-set() points into the theme folder', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dexco-theme-'));
+  fs.writeFileSync(path.join(dir, 'theme.css'), 'a{background:image-set(url(img/c.png) 1x)} b{background:image-set("img/c.png" 1x)}');
+  const out = themeCss({ ok: true, dir, manifest: { css: 'theme.css', colors: { mode: 'game' } } });
+  assert.ok(/image-set\(url\("file:\/\/\/[^"]*img\/c\.png"\) 1x\)/.test(out), out);
+  assert.strictEqual((out.match(/img\/c\.png/g) || []).length, 1);
   fs.rmSync(dir, { recursive: true, force: true });
 });
