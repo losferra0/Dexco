@@ -64,6 +64,7 @@
     "koffi": "^2.16.4"
   },
   "author": "Dexco",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "https://github.com/losferra0/Dexco.git"
