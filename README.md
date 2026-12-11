@@ -59,7 +59,7 @@ English (default), Italiano, Deutsch and Français. Change the language in Setti
 
 ## Install
 
-Download the latest installer from the [Releases page](https://github.com/losferra0/dexco-releases/releases/latest):
+Download the latest installer from the [Releases page](https://github.com/losferra0/Dexco/releases/latest):
 
 - **`Dexco-x.y.z-Setup.exe`**: recommended. **Updates itself.**
 - **`Dexco-x.y.z-Setup.msi`**: for those who prefer MSI. Doesn't update itself: Dexco tells you when there's a new version and opens the download page.
