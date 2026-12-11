@@ -37,4 +37,4 @@ async function details(id) {
   try { return (await m?.details?.(id.slice(i + 1))) || {}; } catch (e) { console.error(`[libraries] details ${id}:`, e.message); return {}; }
 }
 
-module.exports = { scanAll, watch, details };
+module.exports = { scanAll, watch, details, sources: modules.map((m) => m.name) };

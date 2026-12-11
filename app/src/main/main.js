@@ -19,6 +19,7 @@ const gamepad = require('./gamepad');
 const { scanDir } = require('./community/manifest');
 const communityThemes = require('./community/themes');
 const localApi = require('./community/localApi');
+const integrations = require('./community/host');
 const crypto = require('crypto');
 
 const OVERLAY_KEY = 'Alt+Shift+G'; // keyboard shortcut for the in-game overlay
@@ -39,6 +40,8 @@ const DEFAULT_SETTINGS = {
   // more
   // community: opt-in local notification endpoint (127.0.0.1) and its bearer token (made on first enable)
   localApi: false, localApiToken: '',
+  // community integrations: { [id]: { enabled, approved: <permissions approved by the user> } }
+  integrations: {},
   cardSize: 'm', clock: '24', intro: true, saverMinutes: 10, swapAB: false, stick: 'mid', notifyPos: 'tr', notifySeconds: 6,
 };
 // Fixed themes (Settings > Aspetto): accent + background.
@@ -146,17 +149,28 @@ function withOwnStats(list) {
   });
 }
 
+// Built-in libraries first, then the games of running integrations: on equal ids the built-in one wins.
+let scanned = null; // last result of libraries.scanAll()
+async function rebuild() {
+  const byId = new Map();
+  for (const g of [...(scanned || []), ...integrations.games()]) if (!byId.has(g.id)) byId.set(g.id, g);
+  const art = readJson('artwork.json', {});
+  const list = await artwork.fill([...byId.values()].sort((a, b) => a.title.localeCompare(b.title)), art);
+  writeJson('artwork.json', art);
+  games = withOwnStats(list);
+  writeJson('games.json', games);
+  win?.webContents.send('games:updated', games);
+  return games;
+}
 function refresh() {
-  refreshing ??= libraries.scanAll().then(async (list) => {
-    const art = readJson('artwork.json', {});
-    list = await artwork.fill(list, art);
-    writeJson('artwork.json', art);
-    games = withOwnStats(list);
-    writeJson('games.json', games);
-    win?.webContents.send('games:updated', games);
-    return games;
-  }).finally(() => { refreshing = null; });
+  refreshing ??= libraries.scanAll().then((list) => { scanned = list; return rebuild(); }).finally(() => { refreshing = null; });
   return refreshing;
+}
+// An integration changed its games: merge again without rescanning the libraries (debounced).
+let rebuildTimer = null;
+function integrationGamesChanged() {
+  clearTimeout(rebuildTimer);
+  rebuildTimer = setTimeout(() => { (scanned && !refreshing ? rebuild() : refresh()).catch((e) => console.error('[int] games', e)); }, 300);
 }
 
 function applyAutostart() {
@@ -273,6 +287,7 @@ function finish(token) {
   if (session !== token) return;
   console.log(`[game] chiuso ${token.game.title} dopo ${Math.round((Date.now() - token.started) / 60000)} min`);
   endSession(token);
+  integrations.gameEvent({ id: token.game.id, title: token.game.title, state: 'stop' });
   recordPlay(token.game.id, Math.round((Date.now() - token.started) / 60000));
   sendState(token.game.id, token.away ? 'closed' : 'exited');
   if (!token.away) front();
@@ -375,6 +390,7 @@ async function launch(id) {
   } else {
     throw new Error(`Tipo di avvio sconosciuto: ${type}`);
   }
+  integrations.gameEvent({ id, title: game.title, state: 'start' });
   if (SMOKE) return false;
   // Untracked (shortcuts; installs of games not on disk yet): only lastPlayed is recorded.
   if (!game.installed || !detector(game)) { win?.minimize(); return false; }
@@ -473,7 +489,7 @@ function createWindow() {
   });
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
   win.once('ready-to-show', () => { win.show(); win.focus(); });
-  win.on('closed', () => { win = null; });
+  win.on('closed', () => { win = null; integrations.stopAll(); }); // hidden integration pages must not keep the app alive
   // Alt+Tab from the launcher back into a game left running: count it as resuming.
   win.on('blur', () => setTimeout(async () => {
     const s = session;
@@ -561,7 +577,8 @@ function setupIpc() {
 }
 
 async function smoke() {
-  app.on('web-contents-created', (_e, wc) => wc.on('console-message', (e) => { if (e.level === 'error') console.error('[renderer]', e.message); }));
+  // Integration pages log on their own as [int:<id>] (host.js); [renderer] is for Dexco's pages only.
+  app.on('web-contents-created', (_e, wc) => wc.on('console-message', (e) => { if (e.level === 'error' && !integrations.isIntegration(wc)) console.error('[renderer]', e.message); }));
   win.webContents.on('console-message', (e) => {
     if (e.level === 'error') console.error('[renderer]', e.message);
   });
@@ -604,7 +621,11 @@ async function smoke() {
     console.log(`[smoke] discord: mostrato=${discord.isShownIn(win)} frame=${frame} view=${JSON.stringify(win.contentView.children.at(-1)?.getBounds())}`);
   }
   await smokeCommunity();
-  app.quit();
+  await smokeIntegrations();
+  // app.quit() sometimes leaves the smoke process hanging after 'quit' (also before integrations existed):
+  // run the quit cleanup ourselves and end the process.
+  app.emit('will-quit', { preventDefault() {} });
+  process.reallyExit(0);
 }
 
 // Community themes: copy the example theme into the throw-away community root, pick it, read the color it sets.
@@ -621,6 +642,60 @@ async function smokeCommunity() {
   let accent = '', prev = null;
   for (let i = 0; i < 20 && accent !== prev; i++) { await wait(600); prev = accent; accent = await read(); }
   console.log(`[smoke] tema: ${accent}`);
+}
+
+// Integrations: the example plus three made on the spot (broken JSON, endless loop, one that tries to get
+// out of its sandbox). After 12 s: states, the example's game in the library, Dexco still answering.
+async function smokeIntegrations() {
+  const root = communityDir('integrations');
+  const example = path.join(__dirname, '..', '..', '..', 'examples', 'integrations', 'hello-notify');
+  if (fs.existsSync(example)) fs.cpSync(example, path.join(root, 'hello-notify'), { recursive: true });
+  const make = (id, manifest, main) => {
+    fs.mkdirSync(path.join(root, id), { recursive: true });
+    fs.writeFileSync(path.join(root, id, 'integration.json'), typeof manifest === 'string' ? manifest : JSON.stringify({ id, name: id, version: '1.0.0', main: 'main.js', ...manifest }));
+    if (main) fs.writeFileSync(path.join(root, id, 'main.js'), main);
+  };
+  make('bad-json', '{ "id": "bad-json", ', 'console.log("never")');
+  make('looper', {}, 'while (true) {}');
+  make('sneaky', { permissions: { files: ['%TEMP%'], registry: ['HKCU\\Software\\DexcoSmoke'] } }, String.raw`
+    const out = (what, p) => p.then((v) => console.log('sneaky ' + what + ': RIUSCITO ' + String(v).slice(0, 60)), (e) => console.log('sneaky ' + what + ': rifiutato (' + e.message + ')'));
+    out('fetch https://example.com', fetch('https://example.com/'));
+    out('read C:\\Windows\\win.ini', dexco.files.read('C:\\Windows\\win.ini'));
+    out('read %TEMP%\\..\\..\\..\\..\\Windows\\win.ini', dexco.files.read('%TEMP%\\..\\..\\..\\..\\Windows\\win.ini'));
+    out('registry HKEY_CURRENT_USER', dexco.registry.read('HKEY_CURRENT_USER\\Software\\DexcoSmoke', 'x'));
+    out('notify', dexco.notify({ title: 'x' }));
+    out('games.set', dexco.games.set([]));
+    out('fetch file:///C:/Windows/win.ini', fetch('file:///C:/Windows/win.ini').then((r) => r.text()));
+  `);
+  for (const i of integrations.list()) {
+    if (i.ok) await integrations.enable(i.id).catch((e) => console.error('[smoke] enable', i.id, e.message));
+  }
+  await wait(12000);
+  console.log(`[smoke] integrazioni: ${integrations.list().map((i) => `${i.id}=${i.ok ? i.state : 'non valida (' + i.error + ')'}`).join(', ')}`);
+  console.log(`[smoke] gioco integrazione: ${games.some((g) => g.id === 'hello-notify:demo')}`);
+  // A game starts: the example answers with a notification card (kind 'integration', its name as `where`).
+  integrations.gameEvent({ id: 'smoke:test', title: 'Smoke Game', state: 'start' });
+  await wait(1500);
+  const nw = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('notify.html'));
+  const card = await nw?.webContents.executeJavaScript("[...document.querySelectorAll('.note.int')].map((n) => n.querySelector('.where').textContent + ' | ' + n.querySelector('b').textContent).pop() || 'nessuna'");
+  console.log(`[smoke] notifica integrazione: ${card}`);
+  // Dexco still answers while an integration is stuck: the launcher page and a fresh overlay round trip.
+  const t0 = Date.now();
+  const pong = await Promise.race([win.webContents.executeJavaScript('1 + 1'), wait(3000).then(() => 'timeout')]);
+  const g = games[0];
+  let ov = 'nessun gioco';
+  if (g) {
+    overlay.hide(); // may still be open from the first overlay check
+    session = { game: g, started: Date.now() };
+    await toggleOverlay();
+    await wait(800);
+    const ow = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('overlay.html'));
+    ov = await ow?.webContents.executeJavaScript("document.body.classList.contains('on')");
+    overlay.hide();
+    session = null;
+  }
+  console.log(`[smoke] reattiva: launcher=${pong} in ${Date.now() - t0} ms, overlay=${ov}`);
+  integrations.stopAll();
 }
 
 // README screenshots (smoke run with DEXCO_SHOTS=<folder>): home, library, a game, settings, overlay, notifications.
@@ -671,6 +746,18 @@ if (!app.requestSingleInstanceLock()) {
     ownStats = readJson('stats.json', {});
     games = readJson('games.json', []);
     setupIpc();
+    integrations.init({
+      root: communityDir('integrations'), dataRoot: communityDir('integrations-data'), appVersion: app.getVersion(),
+      getSettings: () => settings,
+      saveSettings: (patch) => { settings = { ...settings, ...patch }; writeJson('settings.json', settings); },
+      notify,
+      onGamesChanged: integrationGamesChanged,
+      onPanelsChanged: () => win?.webContents.send('integrations:panels', integrations.panels()),
+      reserved: libraries.sources,
+      // Never readable or launchable by an integration, whatever it declares: Dexco's own data.
+      denyRoots: [app.getPath('userData'), path.dirname(communityDir('integrations'))],
+      smoke: SMOKE,
+    });
     watchThemes();
     syncLocalApi();
     if (!SMOKE) applyAutostart();
@@ -705,6 +792,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('will-quit', () => {
     globalShortcut.unregisterAll();
     localApiServer?.stop();
+    integrations.stopAll();
     if (session?.frozen) freezeGame(session.game, false); // never leave a game paused or muted behind us
     if (session?.away && session.muted) setMuted(session.game, false);
   });

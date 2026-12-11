@@ -249,6 +249,12 @@ const DICT = {
   'Obiettivo di prova': ['Test achievement', 'Test-Erfolg', 'Succès de test'],
   'Così appare un obiettivo sbloccato mentre giochi.': ['This is how an unlocked achievement looks while you play.', 'So sieht ein freigeschalteter Erfolg beim Spielen aus.', 'Voici à quoi ressemble un succès débloqué pendant que tu joues.'],
   'Notifica locale': ['Local notification', 'Lokale Benachrichtigung', 'Notification locale'],
+  // integrations (states shown in Settings › Community)
+  'Id riservato': ['Reserved id', 'Reservierte ID', 'Id réservé'],
+  'File main mancante': ['Main file missing', 'Hauptdatei fehlt', 'Fichier principal manquant'],
+  'Errore al caricamento: {msg}': ['Error while loading: {msg}', 'Fehler beim Laden: {msg}', 'Erreur au chargement : {msg}'],
+  'Processo terminato ({reason})': ['Process ended ({reason})', 'Prozess beendet ({reason})', 'Processus terminé ({reason})'],
+  'Non risponde': ['Not responding', 'Reagiert nicht', 'Ne répond pas'],
   'Promemoria': ['Reminder', 'Erinnerung', 'Rappel'],
   'Stai giocando da {time}': ['You’ve been playing for {time}', 'Du spielst seit {time}', 'Tu joues depuis {time}'],
   '{h} e {m} min': ['{h} {m} min', '{h} {m} Min.', '{h} {m} min'],

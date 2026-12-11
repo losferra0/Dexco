@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src file: https: wss: data: blob:; script-src file: https: 'sha256-8mvbsLnqlkDxU731tSQ/0zpX9SE3UwHTieZ/ClmjuYQ='; style-src file: https: 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Dexco integration</title>
+<!-- The CSP above holds the sha256 of the script below: change one, update the other (tests/integrationPage.test.js checks it). -->
+<script>
+// Loads the integration's main script (a file:// URL inside its folder, chosen by the host).
+// The page's requests are filtered by the host (own folder, declared https domains); this CSP adds no eval.
+(() => {
+  const src = new URLSearchParams(location.search).get('main');
+  if (!src || !/^file:\/\/\//i.test(src)) throw new Error('main mancante');
+  const s = document.createElement('script');
+  s.src = src;
+  s.onerror = () => { throw new Error('main non caricato'); };
+  document.head.appendChild(s);
+})();
+</script>
+</head>
+<body></body>
+</html>
