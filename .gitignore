@@ -11,3 +11,5 @@ app/src/main/native/glhelper.exe
 website/
 app/ARCHITECTURE.md
 app/build/make-icon.py
+# Plans and specs, kept only on this PC
+/docs/superpowers/
