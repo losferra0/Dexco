@@ -85,25 +85,36 @@ function hostAllowed(url, domains) {
 
 function argsOk(a) { return a === undefined || (Array.isArray(a) && a.every((x) => typeof x === 'string')); }
 
-function checkLaunch(launch, perms) {
-  if (!isPlainObject(launch) || !isPlainObject(perms) || !isStr(launch.target)) return false;
-  if (!argsOk(launch.args)) return false;
+// Returns the launch with target/cwd replaced by their resolved real paths (exe), or null.
+function resolveLaunch(launch, perms) {
+  if (!isPlainObject(launch) || !isPlainObject(perms) || !isStr(launch.target)) return null;
+  if (!argsOk(launch.args)) return null;
+  const out = { type: launch.type, target: launch.target };
+  if (launch.args !== undefined) out.args = launch.args.slice();
   if (launch.type === 'uri') {
     const m = /^([a-z][a-z0-9+.-]*):/i.exec(launch.target);
-    if (!m || /[\0-\x20\x7f]/.test(launch.target)) return false;
+    if (!m || /[\0-\x20\x7f]/.test(launch.target)) return null;
     const scheme = m[1].toLowerCase();
-    if (scheme.length < 2 || BLOCKED_SCHEMES.has(scheme)) return false; // 1 letter = drive path
-    return Array.isArray(perms.launch) && perms.launch.some((s) => isStr(s) && s.toLowerCase() === scheme);
+    if (scheme.length < 2 || BLOCKED_SCHEMES.has(scheme)) return null; // 1 letter = drive path
+    const ok = Array.isArray(perms.launch) && perms.launch.some((x) => isStr(x) && x.toLowerCase() === scheme);
+    return ok ? out : null;
   }
   if (launch.type === 'exe') {
     const files = perms.files;
-    if (!/\.exe$/i.test(launch.target)) return false;
-    if (!pathAllowed(launch.target, files)) return false;
-    if (launch.cwd !== undefined && (!isStr(launch.cwd) || !pathAllowed(launch.cwd, files))) return false;
-    return true;
+    const real = pathAllowed(launch.target, files);
+    if (!real || !/\.exe$/i.test(real)) return null; // check the resolved file, not the requested name
+    out.target = real;
+    if (launch.cwd !== undefined) {
+      const cwd = isStr(launch.cwd) ? pathAllowed(launch.cwd, files) : null;
+      if (!cwd) return null;
+      out.cwd = cwd;
+    }
+    return out;
   }
-  return false;
+  return null;
 }
+
+function checkLaunch(launch, perms) { return resolveLaunch(launch, perms) !== null; }
 
 // 'local' (file inside perms.files), 'remote' (https host in perms.network) or null.
 function checkImage(url, perms) {
@@ -128,14 +139,11 @@ function sanitizeGames(intId, list, perms, max = 2000) {
   for (const g of list) {
     if (out.length >= max) break;
     if (!isPlainObject(g) || !isStr(g.id) || g.id.length > 200 || !isStr(g.title) || !isPlainObject(g.launch)) continue;
-    if (!checkLaunch(g.launch, perms)) continue;
+    const launch = resolveLaunch(g.launch, perms);
+    if (!launch) continue;
     const id = intId + ':' + g.id;
     if (seen.has(id)) continue;
     seen.add(id);
-    const l = g.launch;
-    const launch = { type: l.type, target: l.target };
-    if (l.args !== undefined) launch.args = l.args.slice();
-    if (l.cwd !== undefined) launch.cwd = l.cwd;
     const game = { id, source: intId, title: g.title.slice(0, 300), installed: typeof g.installed === 'boolean' ? g.installed : true, launch };
     if (isPlainObject(g.images)) {
       const images = {};

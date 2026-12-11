@@ -160,3 +160,25 @@ test('makeLimiter', () => {
   assert.strictEqual(l('k', 5000), true);
   assert.strictEqual(l('other', 5001), true);
 });
+
+test('sanitizeGames stores resolved launch paths', () => {
+  const root = fixture();
+  process.env.DEXCO_TEST_ROOT = root;
+  const p = perms({ files: ['%DEXCO_TEST_ROOT%'] });
+  const r = g.sanitizeGames('myint', [{ id: '1', title: 't',
+    launch: { type: 'exe', target: '%DEXCO_TEST_ROOT%\\a\\game.exe', cwd: '%DEXCO_TEST_ROOT%\\a', args: ['-x'] } }], p);
+  delete process.env.DEXCO_TEST_ROOT;
+  assert.strictEqual(r.length, 1);
+  assert.ok(!r[0].launch.target.includes('%') && !r[0].launch.cwd.includes('%'));
+  assert.strictEqual(r[0].launch.target.toLowerCase(), (root + '\\a\\game.exe').toLowerCase());
+  assert.deepStrictEqual(r[0].launch.args, ['-x']);
+});
+
+test('exe check applies to the resolved file', (t) => {
+  const root = fixture();
+  fs.writeFileSync(path.join(root, 'a', 'run.bat'), 'x');
+  const link = path.join(root, 'a', 'link.exe');
+  try { fs.symlinkSync(path.join(root, 'a', 'run.bat'), link, 'file'); }
+  catch (e) { return t.skip('file symlinks need privileges: ' + e.code); }
+  assert.strictEqual(g.checkLaunch({ type: 'exe', target: link }, perms({ files: [root] })), false);
+});
