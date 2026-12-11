@@ -64,7 +64,7 @@ Download the latest installer from the [Releases page](https://github.com/losfer
 - **`Dexco-x.y.z-Setup.exe`**: recommended. **Updates itself.**
 - **`Dexco-x.y.z-Setup.msi`**: for those who prefer MSI. Doesn't update itself: Dexco tells you when there's a new version and opens the download page.
 
-Starting with the next release, the installers are code-signed (see [Code signing policy](#code-signing-policy)). Earlier installers aren't, so Windows SmartScreen may warn you: choose *More info › Run anyway*.
+The installers aren't code-signed yet, so Windows SmartScreen may warn you. Choose *More info › Run anyway*.
 
 ### Updates
 When Dexco starts, it checks for a new version. If there is one, it shows what's new and asks before
@@ -95,18 +95,6 @@ It connects to these services, and sends them only what each one needs:
 - **Epic Games** and **Discord**: only if you sign in to them in Settings › Accounts. You sign in on their own pages,
   and their tokens are stored encrypted on your PC (Windows DPAPI). Sign out in the same place.
 - **Medal**: talks to the Medal app on your own PC (localhost), if you have it installed.
-
-## Code signing policy
-
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
-
-The installers are built from this repository's source by [GitHub Actions](.github/workflows/release.yml) and signed only after a manual approval.
-
-- Committers and reviewers: [losferra0](https://github.com/losferra0)
-- Approvers: [losferra0](https://github.com/losferra0)
-
-Changes from anyone else (pull requests) are reviewed by a committer before they are merged.
-See [Privacy](#privacy) for what Dexco sends over the network.
 
 ## License
 
