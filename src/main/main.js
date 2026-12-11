@@ -10,6 +10,8 @@ const notify = require('./notify');
 const discord = require('./discord');
 const discordRpc = require('./discordRpc');
 const stream = require('./stream');
+const updater = require('./updater');
+const { t, setLang } = require('../renderer/i18n.js');
 const medal = require('./medal');
 const epicAccount = require('./epicAccount');
 const overlay = require('./overlay');
@@ -18,10 +20,10 @@ const gamepad = require('./gamepad');
 const OVERLAY_KEY = 'Alt+Shift+G'; // keyboard shortcut for the in-game overlay
 
 const SMOKE = process.argv.includes('--smoke');
-// Data folder kept from before the rename to Arcova (games cache, settings, Epic/Discord logins).
+// Data folder kept from before the rename to Dexco (games cache, settings, Epic/Discord logins).
 if (!process.argv.some((x) => x.startsWith('--user-data-dir'))) app.setPath('userData', path.join(app.getPath('appData'), 'gamelauncher'));
 const DEFAULT_SETTINGS = {
-  autostart: true, fullscreen: false, refreshMinutes: 10,
+  lang: 'en', autostart: true, fullscreen: false, refreshMinutes: 10,
   // look: theme 'game' (colors of the focused game) or 'fixed' (one of THEMES)
   theme: 'game', accent: 'graphite', homeBg: true, motion: 'full', uiScale: 100,
   // library
@@ -197,8 +199,9 @@ async function companion(token) {
     const mins = (Date.now() - token.started) / 60000;
     if (mins >= nextRemind) {
       const m = Math.round(nextRemind), h = Math.floor(m / 60), r = m % 60;
-      const time = h ? `${h} ${h === 1 ? 'ora' : 'ore'}${r ? ` e ${r} min` : ''}` : `${m} min`;
-      if (settings.remind) notify.push({ ...base, kind: 'remind', label: 'Promemoria', title: `Stai giocando da ${time}`, text: 'Che ne dici di una pausa? Sgranchisciti e riposa gli occhi.' });
+      const hs = t(h === 1 ? '{n} ora' : '{n} ore', { n: h });
+      const time = h ? (r ? t('{h} e {m} min', { h: hs, m: r }) : hs) : t('{n} min', { n: m });
+      if (settings.remind) notify.push({ ...base, kind: 'remind', label: t('Promemoria'), title: t('Stai giocando da {time}', { time }), text: t('Che ne dici di una pausa? Sgranchisciti e riposa gli occhi.') });
       nextRemind += settings.remindEvery;
     }
     if (settings.notifyAch && Date.now() - lastCheck >= every) {
@@ -207,7 +210,7 @@ async function companion(token) {
         if (known.has(a.name)) continue;
         known.add(a.name);
         console.log(`[ach] sbloccato: ${a.name}`);
-        notify.push({ ...base, kind: 'ach', label: 'Obiettivo sbloccato', title: a.name, text: a.description, icon: a.icon });
+        notify.push({ ...base, kind: 'ach', label: t('Obiettivo sbloccato'), title: a.name, text: a.description, icon: a.icon });
       }
     }
   }
@@ -367,7 +370,7 @@ async function previewNotify(id, delay = 0) {
   console.log(`[notify] prova su ${g?.title}`);
   const art = g?.images?.hero || g?.images?.cover;
   const ach = g ? ((await libraries.details(g.id))?.achievements || []).find((a) => a.icon) : null;
-  notify.push({ kind: 'ach', label: 'Obiettivo sbloccato', title: ach?.name || 'Obiettivo di prova', text: ach?.description || 'Così appare un obiettivo sbloccato mentre giochi.', icon: ach?.icon, art, palette: await gameColors(art) });
+  notify.push({ kind: 'ach', label: t('Obiettivo sbloccato'), title: ach?.name || t('Obiettivo di prova'), text: ach?.description || t('Così appare un obiettivo sbloccato mentre giochi.'), icon: ach?.icon, art, palette: await gameColors(art) });
 }
 
 // Discord: unread messages become our pop-ups (not while Discord is on screen); the launcher and the
@@ -379,7 +382,7 @@ function setupDiscord() {
       broadcast();
       // With the detailed notifications on (RPC), those replace these count-only ones.
       if (n > before && !discordSeen() && settings.discordNotify !== false && discordRpc.status().state !== 'on') {
-        notify.push({ kind: 'discord', title: n === 1 ? '1 messaggio non letto' : `${n} messaggi non letti`, text: 'Aprilo dal pulsante Discord nella home o dall’overlay.', where: 'Non letti', logo: true });
+        notify.push({ kind: 'discord', title: n === 1 ? t('1 messaggio non letto') : t('{n} messaggi non letti', { n }), text: t('Aprilo dal pulsante Discord nella home o dall’overlay.'), where: t('Non letti'), logo: true });
       }
     },
     onLinked: (on) => {
@@ -396,8 +399,8 @@ function setupDiscord() {
       if (discordSeen() || settings.discordNotify === false) return;
       // title is "Name (#channel, Server)" for server messages, just the name for DMs
       const m = (d.title || '').match(/^(.*?) \((.+)\)$/);
-      const where = m ? m[2].split(', ').reverse().join(' · ') : 'Messaggio diretto';
-      notify.push({ kind: 'discord', title: (m ? m[1] : d.title) || 'Nuovo messaggio', text: (d.body || '').slice(0, 200), icon: d.icon_url || undefined, where });
+      const where = m ? m[2].split(', ').reverse().join(' · ') : t('Messaggio diretto');
+      notify.push({ kind: 'discord', title: (m ? m[1] : d.title) || t('Nuovo messaggio'), text: (d.body || '').slice(0, 200), icon: d.icon_url || undefined, where });
     },
   });
 }
@@ -451,7 +454,7 @@ function setupIpc() {
   ipcMain.handle('medal:clips', (_e, id) => { const g = games.find((x) => x.id === id); return g ? medal.media(g.title, 400).filter((m) => m.type === 'clip') : []; });
   ipcMain.handle('medal:list', () => { const g = session?.game || previewGame; return g ? medal.media(g.title) : []; });
   ipcMain.handle('preview:overlay', (_e, id) => previewOverlay(String(id || '')));
-  ipcMain.handle('preview:discord', () => notify.push({ kind: 'discord', title: 'Marco', where: 'Amici del giovedì · #generale', text: 'Stasera alle 21 si gioca? Porto io le pizze 🍕' }));
+  ipcMain.handle('preview:discord', () => notify.push({ kind: 'discord', title: 'Marco', where: t('Amici del giovedì · #generale'), text: t('Stasera alle 21 si gioca? Porto io le pizze 🍕') }));
   ipcMain.handle('preview:notify', (_e, id, delay) => previewNotify(String(id || ''), Math.min(60000, Number(delay) || 0)));
   // Clip / screenshot: hide the overlay first so it is not in the picture, then press Medal's hotkey.
   ipcMain.handle('medal:capture', async (_e, kind) => {
@@ -470,6 +473,8 @@ function setupIpc() {
   ipcMain.handle('settings:get', () => settings);
   // Discord: shown in the window that asks (launcher page or overlay card), at the given bounds.
   const sender = (e) => BrowserWindow.fromWebContents(e.sender);
+  ipcMain.handle('update:check', () => updater.check());
+  ipcMain.handle('update:install', () => updater.install());
   ipcMain.handle('intro:mode', () => (!SMOKE && stream.launchedByStream() ? 'wait' : 'now'));
   ipcMain.handle('discord:status', () => ({ ...discord.status(), rpc: discordRpc.status() }));
   ipcMain.handle('discord:rpcSetup', (_e, c) => { try { discordRpc.setup(c); return null; } catch (err) { return err.message; } });
@@ -482,6 +487,7 @@ function setupIpc() {
   ipcMain.handle('settings:set', (_e, patch) => {
     settings = { ...settings, ...patch };
     writeJson('settings.json', settings);
+    if ('lang' in patch) setLang(settings.lang);
     applyAutostart();
     if ('fullscreen' in patch) win?.setFullScreen(!!settings.fullscreen);
     return settings;
@@ -495,6 +501,7 @@ async function smoke() {
   });
   await new Promise((r) => win.webContents.once('did-finish-load', r));
   const list = await refresh();
+  if (process.env.DEXCO_SHOTS) await shots(process.env.DEXCO_SHOTS, list);
   console.log(`[smoke] ok: ${list.length} giochi, sorgenti: ${[...new Set(list.map((g) => g.source))].join(', ') || 'nessuna'}`);
   // Overlay window loads and opens with a game (no game needs to run).
   const g = list[0];
@@ -502,10 +509,10 @@ async function smoke() {
     session = { game: g, started: Date.now() };
     await toggleOverlay();
     await wait(800);
-    const ow = BrowserWindow.getAllWindows().find((w) => w !== win);
+    const ow = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('overlay.html'));
     const state = await ow?.webContents.executeJavaScript("document.body.classList.contains('on') + ' ' + document.getElementById('o-title').innerHTML.slice(0, 40)");
     console.log(`[smoke] overlay: ${state}`);
-    await notify.push({ kind: 'ach', label: 'Obiettivo sbloccato', title: 'Prova', text: 'Notifica di prova', palette: { accent: '#e05a4a', bg: '#1a0e0c' }, art: g.images?.hero });
+    await notify.push({ kind: 'ach', label: t('Obiettivo sbloccato'), title: t('Prova'), text: 'Notifica di prova', palette: { accent: '#e05a4a', bg: '#1a0e0c' }, art: g.images?.hero });
     await wait(900);
     const nw = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('notify.html'));
     console.log(`[smoke] notify: ${await nw?.webContents.executeJavaScript("document.querySelectorAll('.note').length + ' ' + document.querySelector('.note b')?.textContent")}`);
@@ -520,10 +527,48 @@ async function smoke() {
       const i = document.querySelectorAll('#ask-fields input'); i[0].value = '123'; i[1].value = 'sec';
       i[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return JSON.stringify(await p) + ' ' + i[1].type; })()`);
     console.log(`[smoke] dialogo campi: ${dlg}`);
+    // Language: with English (the default) no Italian text may be left on the main pages or in settings.
+    const left = await win.webContents.executeJavaScript(`(async () => {
+      const seen = new Set(), grab = () => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        for (let n; (n = w.nextNode());) { const k = n.nodeValue.trim(); if (k && n.parentElement.offsetParent !== null) seen.add(k); } };
+      grab(); openSettings(); for (let i = 0; i < 8; i++) { sset.cat = i; drawSettings(); grab(); } closeSettings();
+      return LANG + ' ' + JSON.stringify([...seen].filter((k) => DICT[k] || /\\b(il|della|giochi|gioco|non|per|che|sono|ancora)\\b/i.test(k)));
+    })()`);
+    console.log(`[smoke] lingua, testi non tradotti: ${left}`);
     console.log(`[smoke] discord: mostrato=${discord.isShownIn(win)} frame=${frame} view=${JSON.stringify(win.contentView.children.at(-1)?.getBounds())}`);
   }
   app.quit();
 }
+
+// README screenshots (smoke run with DEXCO_SHOTS=<folder>): home, library, a game, settings, overlay, notifications.
+async function shots(dir, list) {
+  const fs = require('fs');
+  fs.mkdirSync(dir, { recursive: true });
+  const js = (code) => win.webContents.executeJavaScript(code);
+  const snap = async (w, name) => fs.writeFileSync(path.join(dir, name), (await w.webContents.capturePage()).toPNG());
+  win.setContentSize(1600, 900); win.center();
+  await wait(4500); // start-up animation
+  await snap(win, 'home.png');
+  await js('openLibrary()'); await wait(1200); await js('libFocus(0)'); await wait(700); await snap(win, 'library.png');
+  await js('back()'); await wait(900);
+  await js('openDetail(st.home[0])'); await wait(2000); await snap(win, 'game.png');
+  await js('back()'); await wait(900);
+  await js('openSettings(); sset.cat = 1; drawSettings()'); await wait(800); await snap(win, 'settings.png');
+  await js('closeSettings()');
+  const g = list.find((x) => x.id === (lastPlayedId() || '')) || list[0];
+  session = { game: g, started: Date.now() - 47 * 60000 };
+  await toggleOverlay(); await wait(1200);
+  const ow = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('overlay.html'));
+  if (ow) await snap(ow, 'overlay.png');
+  overlay.hide(); session = null; await wait(500);
+  await notify.push({ kind: 'ach', label: t('Obiettivo sbloccato'), title: 'Master Angler', text: 'Catch every fish in the lake.', palette: await gameColors(g.images?.hero), art: g.images?.hero });
+  await notify.push({ kind: 'discord', title: 'Marco', where: t('Amici del giovedì · #generale'), text: t('Stasera alle 21 si gioca? Porto io le pizze 🍕') });
+  await wait(1200);
+  const nw = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('notify.html'));
+  if (nw) { await nw.webContents.executeJavaScript("for (const n of queue.splice(0)) document.getElementById('stack').append(card(n))"); await wait(900); await snap(nw, 'notifications.png'); }
+  console.log(`[smoke] screenshot in ${dir}`);
+}
+const lastPlayedId = () => games.filter((g) => g.installed).sort((a, b) => (Date.parse(b.stats?.lastPlayed) || 0) - (Date.parse(a.stats?.lastPlayed) || 0))[0]?.id;
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -538,6 +583,7 @@ if (!app.requestSingleInstanceLock()) {
 
   app.whenReady().then(() => {
     settings = { ...DEFAULT_SETTINGS, ...readJson('settings.json', {}) };
+    setLang(settings.lang);
     ownStats = readJson('stats.json', {});
     games = readJson('games.json', []);
     setupIpc();
@@ -554,6 +600,8 @@ if (!app.requestSingleInstanceLock()) {
       wantNav: () => overlay.isOpen() || (!!win && discord.isShownIn(win)),
     });
     setupDiscord();
+    const startUpdater = () => updater.init((ch, data) => win?.webContents.send(ch, data));
+    if (win.webContents.isLoading()) win.webContents.once('did-finish-load', startUpdater); else startUpdater();
     // Moonlight connected (Sunshine's log): replay the start-up animation once the picture is on the
     // client, unless a game is on screen.
     stream.watch(() => setTimeout(() => {

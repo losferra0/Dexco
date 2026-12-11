@@ -8,6 +8,7 @@ const net = require('net');
 const fs = require('fs');
 const path = require('path');
 const { app, safeStorage } = require('electron');
+const { t } = require('../renderer/i18n.js');
 
 const SCOPES = ['rpc', 'rpc.notifications.read'];
 const REDIRECT = 'http://localhost';
@@ -60,7 +61,7 @@ function onMessage(op, msg) {
   if (op === 2) { // Discord closed the connection: a wrong client id won't fix itself, so no retry
     const bad = msg.code === 4000;
     const s = sock; sock = null; s?.destroy(); clearTimeout(retry);
-    setState('error', bad ? 'Client ID non valido' : msg.message || 'connessione chiusa');
+    setState('error', bad ? t('Client ID non valido') : msg.message || t('connessione chiusa'));
     if (!bad) retry = setTimeout(connect, 30000);
     return;
   }
@@ -122,7 +123,7 @@ function connect(i = 0) {
   s.on('close', () => {
     if (sock !== s) return;
     sock = null;
-    for (const p of pending.values()) p.reject(new Error('connessione chiusa'));
+    for (const p of pending.values()) p.reject(new Error(t('connessione chiusa')));
     pending.clear();
     if (cfg) { if (state === 'on') setState('waiting'); retry = setTimeout(connect, 15000); }
   });
@@ -135,8 +136,8 @@ module.exports = {
   // New client id/secret: (re)connects and asks Discord for authorization.
   setup({ clientId, clientSecret }) {
     clientId = String(clientId || '').trim(); clientSecret = String(clientSecret || '').trim();
-    if (!/^\d{15,22}$/.test(clientId)) throw new Error('Il Client ID è un numero di 17–20 cifre.');
-    if (clientSecret.length < 20) throw new Error('Il Client Secret sembra incompleto.');
+    if (!/^\d{15,22}$/.test(clientId)) throw new Error(t('Il Client ID è un numero di 17–20 cifre.'));
+    if (clientSecret.length < 20) throw new Error(t('Il Client Secret sembra incompleto.'));
     sock?.destroy(); sock = null;
     cfg = { clientId, secret: clientSecret, refresh: '' };
     persist();

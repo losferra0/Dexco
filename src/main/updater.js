@@ -1,0 +1,39 @@
+// Updates from GitHub Releases (the public "dexco-releases" repo: the code repo is private, and a private
+// feed would need a token inside the app). Checked at start; the launcher asks before installing.
+// NSIS installs update in place (download + silent install + restart). The MSI and unpacked builds can't
+// be updated by electron-updater: for them the launcher only offers the release page.
+const { app, shell } = require('electron');
+const fs = require('fs');
+const path = require('path');
+
+const RELEASES = 'https://github.com/losferra0/dexco-releases/releases/latest';
+let updater = null;
+let send = () => {};
+
+const viaNsis = () => fs.existsSync(path.join(path.dirname(process.execPath), `Uninstall ${app.getName()}.exe`));
+const notes = (n) => (Array.isArray(n) ? n.map((x) => x.note).join('\n') : String(n || ''))
+  .replace(/<\/(p|li|h\d)>|<br\s*\/?>/gi, '\n').replace(/<li>/gi, '• ').replace(/<[^>]+>/g, '').replace(/\n{3,}/g, '\n\n').trim();
+
+function init(sendToWindow) {
+  send = sendToWindow;
+  if (!app.isPackaged) return;
+  updater = require('electron-updater').autoUpdater;
+  updater.autoDownload = false;
+  updater.autoInstallOnAppQuit = false;
+  updater.on('update-available', (i) => send('update:available', { version: i.version, notes: notes(i.releaseNotes), canInstall: viaNsis() }));
+  updater.on('update-not-available', () => send('update:none'));
+  updater.on('download-progress', (p) => send('update:progress', Math.round(p.percent)));
+  updater.on('update-downloaded', () => updater.quitAndInstall(true, true)); // silent install, then reopen
+  updater.on('error', (e) => { console.error('[update]', e.message); send('update:error', e.message); });
+  check();
+}
+function check() {
+  if (!updater) { send('update:none'); return; }
+  updater.checkForUpdates().catch((e) => console.error('[update]', e.message));
+}
+function install() {
+  if (updater && viaNsis()) updater.downloadUpdate().catch((e) => send('update:error', e.message));
+  else shell.openExternal(RELEASES);
+}
+
+module.exports = { init, check, install };

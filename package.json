@@ -1,8 +1,8 @@
 {
-  "name": "arcova",
-  "productName": "Arcova",
+  "name": "dexco",
+  "productName": "Dexco",
   "version": "0.1.0",
-  "description": "Arcova: tutti i tuoi giochi (Steam, Epic, EA, Ubisoft, Xbox) in un solo posto, pensato per il controller",
+  "description": "Dexco: tutti i tuoi giochi (Steam, Epic, EA, Ubisoft, Xbox) in un solo posto, pensato per il controller",
   "main": "src/main/main.js",
   "scripts": {
     "postinstall": "node node_modules/electron/install.js",
@@ -11,7 +11,7 @@
     "dist": "electron-builder --win"
   },
   "build": {
-    "appId": "app.arcova.launcher",
+    "appId": "app.dexco.launcher",
     "files": [
       "src/**/*",
       "package.json"
@@ -34,22 +34,29 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Arcova"
+      "shortcutName": "Dexco"
     },
     "msi": {
       "oneClick": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Arcova"
+      "shortcutName": "Dexco"
     },
-    "artifactName": "Arcova-${version}-Setup.${ext}"
+    "artifactName": "Dexco-${version}-Setup.${ext}",
+    "publish": {
+      "provider": "github",
+      "owner": "losferra0",
+      "repo": "dexco-releases",
+      "releaseType": "release"
+    }
   },
   "devDependencies": {
     "electron": "^45.7.0",
     "electron-builder": "^26.18.0"
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "koffi": "^2.16.4"
   },
-  "author": "Arcova"
+  "author": "Dexco"
 }

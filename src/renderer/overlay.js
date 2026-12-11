@@ -13,7 +13,7 @@ const focused = () => items().filter((b) => !b.hidden)[o.i];
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 const bgUrl = (u) => `url("${u.replace(/\\/g, '/').replace(/"/g, '%22')}")`;
 const clamp = (i, n) => Math.max(0, Math.min(n - 1, i));
-function hours(m) { return m < 60 ? `${m} min` : `${(m / 60).toLocaleString('it', { maximumFractionDigits: 1 })} ore`; }
+function hours(m) { return m < 60 ? t('{n} min', { n: m }) : t('{n} ore', { n: (m / 60).toLocaleString(locale(), { maximumFractionDigits: 1 }) }); }
 
 // Side card (achievements, Medal) going away: back under the menu card, or down off screen when
 // the whole overlay closes. Every open starts from the menu alone.
@@ -66,8 +66,8 @@ function session() {
   const mins = Math.max(0, Math.round((Date.now() - o.info.startedAt) / 60000));
   const total = o.info.stats.playtimeMinutes;
   const s = $('o-session');
-  s.replaceChildren(el('span', null, 'In gioco da '), el('b', null, hours(mins)));
-  if (total > 0) s.append(el('span', null, ' · '), el('b', null, hours(total)), el('span', null, ' in totale'));
+  s.replaceChildren(el('span', null, t('In gioco da ')), el('b', null, hours(mins)));
+  if (total > 0) s.append(el('span', null, ' · '), el('b', null, hours(total)), el('span', null, t(' in totale')));
 }
 function close() {
   if (o.closing) return;
@@ -126,18 +126,18 @@ async function showAch() {
   sfx('ok');
   o.view = 'ach';
   showSide($('ach'));
-  $('o-ach-list').replaceChildren(el('p', 'empty', 'Caricamento obiettivi…'));
+  $('o-ach-list').replaceChildren(el('p', 'empty', t('Caricamento obiettivi…')));
   let list = [];
   try { list = (await L.gameDetails(o.info.id))?.achievements || []; } catch { /* none */ }
   list = [...list.filter((a) => a.unlocked).sort((a, b) => (b.unlockedAt || '').localeCompare(a.unlockedAt || '')), ...list.filter((a) => !a.unlocked)];
   $('o-ach-count2').textContent = list.length ? `${list.filter((a) => a.unlocked).length}/${list.length}` : '';
-  if (!list.length) { $('o-ach-list').replaceChildren(el('p', 'empty', 'Nessun obiettivo disponibile per questo gioco.')); return; }
+  if (!list.length) { $('o-ach-list').replaceChildren(el('p', 'empty', t('Nessun obiettivo disponibile per questo gioco.'))); return; }
   $('o-ach-list').replaceChildren(...list.map((a, i) => {
     const r = el('div', 'ach' + (a.unlocked ? '' : ' locked') + (a.hidden && !a.unlocked ? ' secret' : ''));
     if (a.icon) { const im = el('img'); im.loading = 'lazy'; im.alt = ''; im.src = a.icon; im.onerror = () => im.replaceWith(el('div', 'ico')); r.append(im); } else r.append(el('div', 'ico'));
-    const t = el('div'); t.append(el('b', null, a.name), el('p', null, a.description || (a.hidden ? 'Obiettivo segreto' : '')));
-    if (a.unlockedAt) t.append(el('small', null, `Sbloccato ${new Date(a.unlockedAt).toLocaleDateString('it', { day: 'numeric', month: 'long', year: 'numeric' })}`));
-    r.append(t);
+    const box = el('div'); box.append(el('b', null, a.name), el('p', null, a.description || (a.hidden ? t('Obiettivo segreto') : '')));
+    if (a.unlockedAt) box.append(el('small', null, t('Sbloccato il {date}', { date: new Date(a.unlockedAt).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }) })));
+    r.append(box);
     r.onmouseenter = () => focusAch(i, true);
     return r;
   }));
@@ -164,16 +164,16 @@ async function showMedia() {
   o.view = 'media';
   showSide($('media'));
   $('m-note').hidden = true;
-  $('m-grid').replaceChildren(el('p', 'empty', 'Caricamento…'));
+  $('m-grid').replaceChildren(el('p', 'empty', t('Caricamento…')));
   focusMedia(0, true);
   let list = [];
   try { list = await L.medalList(); } catch { /* none */ }
   $('m-count').textContent = list.length ? String(list.length) : '';
-  if (!list.length) { $('m-grid').replaceChildren(el('p', 'empty', 'Nessuna clip o screenshot di questo gioco.')); return; }
+  if (!list.length) { $('m-grid').replaceChildren(el('p', 'empty', t('Nessuna clip o screenshot di questo gioco.'))); return; }
   $('m-grid').replaceChildren(...list.map((m, i) => {
     const t = el('div', 'tile ' + m.type);
     if (m.thumb) t.style.backgroundImage = bgUrl(m.thumb);
-    t.append(el('span', 'tag', m.type === 'clip' ? 'Clip' : 'Screenshot'));
+    t.append(el('span', 'tag', m.type === 'clip' ? t('Clip') : t('Screenshot')));
     t.dataset.url = m.url; t.dataset.type = m.type;
     t.onclick = () => { focusMedia(2 + i, true); view(t); };
     return t;
@@ -193,7 +193,7 @@ async function capture(kind) {
   const key = kind === 'clip' ? o.info.medal.clip : o.info.medal.shot;
   if (!key) {
     sfx('error');
-    $('m-note').textContent = 'Imposta il tasto screenshot di Medal nelle impostazioni del launcher (lo stesso che usi in Medal).';
+    $('m-note').textContent = t('Imposta il tasto screenshot di Medal nelle impostazioni del launcher (lo stesso che usi in Medal).');
     $('m-note').hidden = false;
     return;
   }
@@ -306,7 +306,7 @@ const held = new Set();
 })();
 
 setInterval(() => {
-  $('o-clock').textContent = new Date().toLocaleTimeString('it', { hour: '2-digit', minute: '2-digit' });
+  $('o-clock').textContent = new Date().toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
   session();
 }, 10000);
-$('o-clock').textContent = new Date().toLocaleTimeString('it', { hour: '2-digit', minute: '2-digit' });
+$('o-clock').textContent = new Date().toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });

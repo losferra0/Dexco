@@ -18,7 +18,7 @@ function ensure() {
   if (view) return view;
   const ses = session.fromPartition(PARTITION);
   // Plain Chrome user agent: Discord's web client checks the browser.
-  ses.setUserAgent(ses.getUserAgent().replace(/\s(Electron|arcova|Arcova)\/\S+/g, ''), 'it-IT,it,en');
+  ses.setUserAgent(ses.getUserAgent().replace(/\s(Electron|dexco|Dexco)\/\S+/g, ''), 'it-IT,it,en');
   // Microphone/camera for calls, clipboard; no web notifications (ours are shown instead).
   ses.setPermissionRequestHandler((_wc, perm, cb) => cb(['media', 'clipboard-read', 'clipboard-sanitized-write', 'fullscreen'].includes(perm)));
   view = new WebContentsView({ webPreferences: { partition: PARTITION, sandbox: true, contextIsolation: true, backgroundThrottling: false } });

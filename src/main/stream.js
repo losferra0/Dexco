@@ -19,7 +19,7 @@ function tail(bytes = 32768) {
 // True when Sunshine has just started this exe (last few seconds) and the client isn't connected yet.
 function launchedByStream() {
   const lines = tail();
-  const i = lines.findLastIndex((l) => /Executing.*(Arcova|GameLauncher)\.exe/i.test(l));
+  const i = lines.findLastIndex((l) => /Executing.*(Dexco|GameLauncher)\.exe/i.test(l));
   if (i < 0 || Date.now() - stamp(lines[i]) > 15000) return false;
   return !lines.slice(i).some((l) => l.includes('CLIENT CONNECTED'));
 }

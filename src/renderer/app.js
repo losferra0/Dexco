@@ -22,16 +22,16 @@ const VIEW_EL = { main: 'home', library: 'library', detail: 'detail', discord: '
 
 // ---------- helpers ----------
 function hue(str) { let h = 0; for (const c of str) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h) % 360; }
-const rtf = new Intl.RelativeTimeFormat('it', { numeric: 'auto' });
+const rtf = new Intl.RelativeTimeFormat(locale(), { numeric: 'auto' });
 function relTime(iso) {
   const s = (new Date(iso) - Date.now()) / 1000;
   if (!isFinite(s)) return '';
   for (const [u, n] of [['year', 31536000], ['month', 2592000], ['week', 604800], ['day', 86400], ['hour', 3600], ['minute', 60]]) {
     if (Math.abs(s) >= n) return rtf.format(Math.round(s / n), u);
   }
-  return 'adesso';
+  return t('adesso');
 }
-function playtime(m) { return m < 60 ? `${m} min` : `${(m / 60).toLocaleString('it', { maximumFractionDigits: m < 600 ? 1 : 0 })} ore`; }
+function playtime(m) { return m < 60 ? t('{n} min', { n: m }) : t('{n} ore', { n: (m / 60).toLocaleString(locale(), { maximumFractionDigits: m < 600 ? 1 : 0 }) }); }
 const lastTs = (g) => Date.parse(g.stats?.lastPlayed) || 0;
 const clamp = (i, n) => Math.max(0, Math.min(n - 1, i));
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -57,10 +57,10 @@ const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.8l2.5 5
 const isFav = (g) => (st.settings.favorites || []).includes(g.id);
 function card(g) {
   const c = el('div', 'card' + (g.installed ? '' : ' off') + (st.playing?.id === g.id ? ' playing' : ''));
-  if (isFav(g)) { const s = el('span', 'star'); s.innerHTML = STAR; s.title = 'Preferito'; c.append(s); }
+  if (isFav(g)) { const s = el('span', 'star'); s.innerHTML = STAR; s.title = t('Preferito'); c.append(s); }
   c.tabIndex = -1; c.setAttribute('role', 'option'); c.setAttribute('aria-label', g.title);
   c.dataset.id = g.id;
-  const q = el('span', 'quick', '▶'); q.title = 'Gioca'; c.append(q);
+  const q = el('span', 'quick', '▶'); q.title = t('Gioca'); c.append(q);
   c.style.setProperty('--h', hue(g.title));
   c.append(el('div', 'fb', g.title));
   // Cover first; without one, the backdrop or icon cropped, with the title over it; at the end the gradient.
@@ -83,7 +83,7 @@ function renderHome() {
   st.home = [...p].sort((a, b) => run(b) - run(a) || lastTs(b) - lastTs(a) || a.title.localeCompare(b.title)).slice(0, Number(st.settings.homeCount) || 5);
   const tile = el('button', 'card lib');
   tile.tabIndex = -1; tile.dataset.lib = '1';
-  tile.append(el('span', 'lib-icon'), el('b', null, 'Libreria'), el('small', null, `${libPool().length} giochi`));
+  tile.append(el('span', 'lib-icon'), el('b', null, t('Libreria')), el('small', null, t('{n} giochi', { n: libPool().length })));
   $('row').replaceChildren(...st.home.map(card), tile);
   for (const g of st.home) { // backdrops and logos ready before focus
     paletteOf(g);
@@ -91,7 +91,7 @@ function renderHome() {
   }
   [...$('row').children].forEach((c, i) => c.style.setProperty('--i', i));
   $('empty').hidden = p.length > 0;
-  $('empty').textContent = 'Nessun gioco trovato… Installa giochi da Steam, Epic, EA, Ubisoft o Xbox, poi premi Aggiorna.';
+  $('empty').textContent = t('Nessun gioco trovato… Installa giochi da Steam, Epic, EA, Ubisoft o Xbox, poi premi Aggiorna.');
   const i = st.home.findIndex((g) => g.id === st.focusId);
   homeFocus(i >= 0 ? i : Math.min(st.hIdx, st.home.length), true);
 }
@@ -131,7 +131,7 @@ function showHero(g, animate) {
 }
 function showLibHero() {
   homeBg(null);
-  $('hero-title').dataset.want = ''; $('hero-title').textContent = 'Libreria';
+  $('hero-title').dataset.want = ''; $('hero-title').textContent = t('Libreria');
   const s = el('span', null, ' giochi'); s.prepend(el('b', null, String(libPool().length)));
   $('hero-stats').replaceChildren(s);
   bump($('hero'), true);
@@ -182,11 +182,11 @@ function fillInfo(g, p) {
   } else tEl.textContent = g.title;
   const s = g.stats || {}, stats = [];
   const stat = (value, label) => { const d = el('span', null, ' ' + label); d.prepend(el('b', null, value)); stats.push(d); };
-  if (s.playtimeMinutes > 0) stat(playtime(s.playtimeMinutes), 'giocate');
+  if (s.playtimeMinutes > 0) stat(playtime(s.playtimeMinutes), t('giocate'));
   if (s.lastPlayed && lastTs(g)) stat(relTime(s.lastPlayed), '');
   const a = s.achievements;
-  if (a?.total > 0) stat(`${a.unlocked}/${a.total}`, 'obiettivi');
-  if (!g.installed) stats.push(el('span', null, 'Non installato'));
+  if (a?.total > 0) stat(`${a.unlocked}/${a.total}`, t('obiettivi'));
+  if (!g.installed) stats.push(el('span', null, t('Non installato')));
   $(p + '-stats').replaceChildren(...stats);
 }
 
@@ -215,9 +215,9 @@ async function theme(g) {
 // Filter chips: all, installed (when some owned games are not), favorites, then one per store present.
 const STORES = { steam: 'Steam', epic: 'Epic', xbox: 'Xbox', ea: 'EA', ubisoft: 'Ubisoft' };
 function filters() {
-  const f = [['all', 'Tutti']];
-  if (libPool().some((g) => !g.installed)) f.push(['installed', 'Installati']);
-  f.push(['fav', 'Preferiti']);
+  const f = [['all', t('Tutti')]];
+  if (libPool().some((g) => !g.installed)) f.push(['installed', t('Installati')]);
+  f.push(['fav', t('Preferiti')]);
   for (const [k, v] of Object.entries(STORES)) if (libPool().some((g) => g.source === k)) f.push([k, v]);
   return f;
 }
@@ -226,10 +226,10 @@ const FILTER = { all: () => true, fav: isFav, installed: (g) => g.installed };
 const ach = (g) => g.stats?.achievements || {};
 const SORTS = [
   ['az', 'A–Z', null],
-  ['recent', 'Giocati di recente', (a, b) => lastTs(b) - lastTs(a)],
-  ['time', 'Più giocati', (a, b) => (b.stats?.playtimeMinutes || 0) - (a.stats?.playtimeMinutes || 0)],
-  ['ach', 'Più obiettivi', (a, b) => (ach(b).unlocked || 0) - (ach(a).unlocked || 0)],
-  ['done', 'Completamento', (a, b) => (ach(b).total ? ach(b).unlocked / ach(b).total : -1) - (ach(a).total ? ach(a).unlocked / ach(a).total : -1)],
+  ['recent', t('Giocati di recente'), (a, b) => lastTs(b) - lastTs(a)],
+  ['time', t('Più giocati'), (a, b) => (b.stats?.playtimeMinutes || 0) - (a.stats?.playtimeMinutes || 0)],
+  ['ach', t('Più obiettivi'), (a, b) => (ach(b).unlocked || 0) - (ach(a).unlocked || 0)],
+  ['done', t('Completamento'), (a, b) => (ach(b).total ? ach(b).unlocked / ach(b).total : -1) - (ach(a).total ? ach(a).unlocked / ach(a).total : -1)],
 ];
 function cycleSort(dir) {
   const i = Math.max(0, SORTS.findIndex(([k]) => k === st.settings.sort));
@@ -257,11 +257,11 @@ function renderLibrary() {
   $('lib-sort-label').textContent = (SORTS.find(([k]) => k === st.settings.sort) || SORTS[0])[1];
   st.lib = libPool().filter((g) => keep(g) && (!q || g.title.toLowerCase().includes(q)));
   if (order) st.lib.sort((a, b) => order(a, b) || a.title.localeCompare(b.title));
-  $('lib-count').textContent = st.lib.length === 1 ? '1 gioco' : `${st.lib.length} giochi`;
+  $('lib-count').textContent = st.lib.length === 1 ? t('1 gioco') : t('{n} giochi', { n: st.lib.length });
   $('grid').replaceChildren(...st.lib.map(card));
   st.lib.forEach(paletteOf);
   $('lib-empty').hidden = st.lib.length > 0;
-  $('lib-empty').textContent = q ? `Nessun risultato per "${st.query}".` : st.filter === 'fav' ? 'Nessun preferito: aggiungili dalla pagina del gioco.' : 'Nessun gioco.';
+  $('lib-empty').textContent = q ? t('Nessun risultato per "{q}".', { q: st.query }) : st.filter === 'fav' ? t('Nessun preferito: aggiungili dalla pagina del gioco.') : t('Nessun gioco.');
   const i = st.lib.findIndex((g) => g.id === st.focusId);
   libFocus(i >= 0 ? i : 0, true);
 }
@@ -396,7 +396,7 @@ async function openDetail(g) {
   playLabel();
   favLabel();
   $('ach-count').textContent = '';
-  $('ach-list').replaceChildren(el('p', 'ach-empty', 'Caricamento obiettivi…'));
+  $('ach-list').replaceChildren(el('p', 'ach-empty', t('Caricamento obiettivi…')));
   showSection('play', true);
   const shown = openView('detail');
   let list = [];
@@ -409,15 +409,15 @@ function drawAchievements(list) {
   // Unlocked first (newest first), then locked in game order.
   list = [...list.filter((a) => a.unlocked).sort((a, b) => (b.unlockedAt || '').localeCompare(a.unlockedAt || '')), ...list.filter((a) => !a.unlocked)];
   $('ach-count').textContent = list.length ? `${list.filter((a) => a.unlocked).length}/${list.length}` : '';
-  if (!list.length) { $('ach-list').replaceChildren(el('p', 'ach-empty', 'Nessun obiettivo disponibile per questo gioco.')); return; }
+  if (!list.length) { $('ach-list').replaceChildren(el('p', 'ach-empty', t('Nessun obiettivo disponibile per questo gioco.'))); return; }
   $('ach-list').replaceChildren(...list.map((a, i) => {
     const r = el('div', 'ach' + (a.unlocked ? '' : ' locked') + (a.hidden && !a.unlocked ? ' secret' : ''));
     r.tabIndex = -1;
     if (a.icon) { const im = el('img'); im.loading = 'lazy'; im.alt = ''; im.src = a.icon; im.onerror = () => im.replaceWith(el('div', 'ico')); r.append(im); } else r.append(el('div', 'ico'));
-    const t = el('div'); t.append(el('b', null, a.name));
-    t.append(el('p', null, a.description || (a.hidden ? 'Obiettivo segreto' : '')));
-    if (a.unlockedAt) t.append(el('small', null, `Sbloccato ${new Date(a.unlockedAt).toLocaleDateString('it', { day: 'numeric', month: 'long', year: 'numeric' })}`));
-    r.append(t);
+    const box = el('div'); box.append(el('b', null, a.name));
+    box.append(el('p', null, a.description || (a.hidden ? t('Obiettivo segreto') : '')));
+    if (a.unlockedAt) box.append(el('small', null, t('Sbloccato il {date}', { date: new Date(a.unlockedAt).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }) })));
+    r.append(box);
     r.onmouseenter = () => body.dataset.input === 'mouse' && setAchFocus(i);
     return r;
   }));
@@ -452,7 +452,7 @@ $('launch-cancel').onclick = () => cancelLaunch();
 function favLabel() {
   const g = st.cur, on = !!g && isFav(g);
   $('detail-fav').setAttribute('aria-pressed', String(on));
-  $('detail-fav').querySelector('span').textContent = on ? 'Nei preferiti' : 'Aggiungi ai preferiti';
+  $('detail-fav').querySelector('span').textContent = on ? t('Nei preferiti') : t('Aggiungi ai preferiti');
 }
 async function toggleFav() {
   const g = st.cur;
@@ -469,7 +469,7 @@ async function toggleFav() {
 $('detail-fav').onclick = () => toggleFav();
 function playLabel() {
   const g = st.cur;
-  if (g) $('detail-play').textContent = st.playing?.id === g.id ? '▶ Riprendi' : g.installed ? '▶ Gioca' : '▶ Installa / Gioca';
+  if (g) $('detail-play').textContent = st.playing?.id === g.id ? t('▶ Riprendi') : g.installed ? t('▶ Gioca') : t('▶ Installa / Gioca');
 }
 
 // Yes/no dialog (keyboard, mouse, controller). Resolves true for the second button; with fields
@@ -526,17 +526,17 @@ async function launch() {
   const cur = await L.runningGame?.();
   if (cur?.id === g.id) { sfx('ok'); return L.resumeGame(); }
   if (cur) {
-    const yes = await ask(`Chiudere ${cur.title}?`, `${cur.title} è ancora aperto. Per avviare ${g.title} va chiuso: i progressi non salvati andranno persi.`, 'Chiudi e avvia');
+    const yes = await ask(t('Chiudere {game}?', { game: cur.title }), t('{game} è ancora aperto. Per avviare {next} va chiuso: i progressi non salvati andranno persi.', { game: cur.title, next: g.title }), t('Chiudi e avvia'));
     if (!yes || st.launching) return;
     st.launching = g.id;
-    $('launch-what').textContent = 'Chiusura in corso…';
+    $('launch-what').textContent = t('Chiusura in corso…');
     $('launch-title').textContent = cur.title;
     $('launching').hidden = false;
     await L.closeGame();
   }
   st.launching = g.id;
   sfx('launch');
-  $('launch-what').textContent = 'Avvio in corso…';
+  $('launch-what').textContent = t('Avvio in corso…');
   $('launch-title').textContent = g.title;
   $('launching').hidden = false;
   let tracked = false;
@@ -544,7 +544,7 @@ async function launch() {
     tracked = await L.launchGame(g.id);
   } catch (e) {
     endLaunch();
-    toast(`Impossibile avviare ${g.title}: ${String(e?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')}`);
+    toast(t('Impossibile avviare {game}: {error}', { game: g.title, error: String(e?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '') }));
     return;
   }
   if (!tracked) setTimeout(() => { if (st.launching === g.id && !body.classList.contains('ingame')) endLaunch(); }, 2500);
@@ -567,8 +567,8 @@ L.onGameState?.(({ id, state }) => {
     nowPlaying({ id, title: g?.title || '' });
     return;
   }
-  if (state === 'stuck') { toast(`${g?.title || 'Il gioco'} non si lascia chiudere: chiudilo dal gioco.`); return; }
-  if (state === 'closed') { nowPlaying(null); toast(`${g?.title || 'Il gioco'} è stato chiuso.`); return; }
+  if (state === 'stuck') { toast(t('{game} non si lascia chiudere: chiudilo dal gioco.', { game: g?.title || t('Il gioco') })); return; }
+  if (state === 'closed') { nowPlaying(null); toast(t('{game} è stato chiuso.', { game: g?.title || t('Il gioco') })); return; }
   if (state === 'running' && st.playing?.id === id) { nowPlaying(null); st.launching = id; } // resumed
   if (id !== st.launching) return;
   if (state === 'running') { $('launching').hidden = true; body.classList.add('ingame'); }
@@ -583,11 +583,11 @@ L.onGameState?.(({ id, state }) => {
 let refreshing = false;
 async function refresh() {
   if (refreshing) return;
-  refreshing = true; $('status').textContent = 'Aggiornamento librerie…';
+  refreshing = true; $('status').textContent = t('Aggiornamento librerie…');
   try { setGames(await L.refreshGames()); } catch (e) { toast('Aggiornamento non riuscito'); $('status').textContent = ''; }
   refreshing = false;
 }
-function stamp() { $('status').textContent = `Aggiornato alle ${new Date().toLocaleTimeString('it', { hour: '2-digit', minute: '2-digit' })}`; }
+function stamp() { $('status').textContent = t('Aggiornato alle {time}', { time: new Date().toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) }); }
 
 // Search lives in the library header.
 function openSearch(initial) {
@@ -625,7 +625,7 @@ const SICON = {
 };
 const REFRESH_STEPS = [5, 10, 15, 30, 60];
 const MEDAL_KEYS = ['', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12', 'Alt+F8', 'Alt+F9', 'Alt+F10', 'Ctrl+F8', 'Ctrl+F9'];
-const mins = (m) => (m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} ${m === 60 ? 'ora' : 'ore'}`);
+const mins = (m) => (m < 60 ? t('{n} min', { n: m }) : m % 60 ? t('{h} h {m} min', { h: Math.floor(m / 60), m: m % 60 }) : t(m === 60 ? '{n} ora' : '{n} ore', { n: m / 60 }));
 const sset = { cat: 0, row: 0, pane: 'rows' };
 
 function settingCats() {
@@ -635,87 +635,90 @@ function settingCats() {
   const local = (key, def) => localStorage.getItem(key) ?? def;
   const stores = Object.entries(STORES).filter(([k]) => st.games.some((g) => g.source === k));
   return [
-    { id: 'general', label: 'Generale', rows: () => [
-      toggle('Avvio con Windows', 'Apri il launcher all’accensione del PC.', 'autostart'),
-      toggle('Schermo intero', 'Occupa tutto lo schermo, come una console.', 'fullscreen'),
-      choice('Aggiorna le librerie', 'Ogni quanto cercare giochi installati o rimossi.', 'refreshMinutes', REFRESH_STEPS.map((m) => [m, `ogni ${m} min`])),
-      { type: 'action', label: 'Aggiorna ora', desc: 'Rileggi subito Steam, Epic, Xbox, EA e Ubisoft.', btn: 'Aggiorna', run: () => { closeSettings(); refresh(); } },
-      { type: 'action', label: 'Esci dal launcher', btn: 'Esci', danger: true, run: () => L.quit() },
+    { id: 'general', label: t('Generale'), rows: () => [
+      { type: 'choice', label: t('Lingua'), desc: t('Lingua dell’interfaccia.'), value: LANG, options: LANGS,
+        set: async (v) => { await save({ lang: v }); localStorage.setItem('lang', v); location.reload(); } },
+      toggle(t('Avvio con Windows'), t('Apri il launcher all’accensione del PC.'), 'autostart'),
+      toggle(t('Schermo intero'), t('Occupa tutto lo schermo, come una console.'), 'fullscreen'),
+      choice(t('Aggiorna le librerie'), t('Ogni quanto cercare giochi installati o rimossi.'), 'refreshMinutes', REFRESH_STEPS.map((m) => [m, t('ogni {n} min', { n: m })])),
+      { type: 'action', label: t('Aggiorna ora'), desc: t('Rileggi subito Steam, Epic, Xbox, EA e Ubisoft.'), btn: t('Aggiorna'), run: () => { closeSettings(); refresh(); } },
+      { type: 'action', label: t('Esci dal launcher'), btn: t('Esci'), danger: true, run: () => L.quit() },
     ] },
-    { id: 'look', label: 'Aspetto', rows: () => [
-      choice('Tema', 'I colori seguono il gioco selezionato, oppure restano sempre gli stessi.', 'theme', [['game', 'Colori del gioco'], ['fixed', 'Fisso']]),
-      ...(s.theme === 'fixed' ? [{ type: 'color', label: 'Colore del tema', value: s.accent, options: Object.entries(appInfo.themes || {}), set: (v) => save({ accent: v }) }] : []),
-      toggle('Sfondo del gioco in home', 'Mostra l’immagine del gioco selezionato dietro alla home.', 'homeBg'),
-      choice('Animazioni', 'Ridotte: passaggi istantanei, meno movimento.', 'motion', [['full', 'Complete'], ['reduced', 'Ridotte']]),
-      choice('Dimensione interfaccia', 'Più grande per giocare dal divano.', 'uiScale', [[90, '90%'], [100, '100%'], [110, '110%'], [125, '125%'], [150, '150%']]),
+    { id: 'look', label: t('Aspetto'), rows: () => [
+      choice(t('Tema'), t('I colori seguono il gioco selezionato, oppure restano sempre gli stessi.'), 'theme', [['game', t('Colori del gioco')], ['fixed', t('Fisso')]]),
+      ...(s.theme === 'fixed' ? [{ type: 'color', label: t('Colore del tema'), value: s.accent, options: Object.entries(appInfo.themes || {}), set: (v) => save({ accent: v }) }] : []),
+      toggle(t('Sfondo del gioco in home'), t('Mostra l’immagine del gioco selezionato dietro alla home.'), 'homeBg'),
+      choice(t('Animazioni'), t('Ridotte: passaggi istantanei, meno movimento.'), 'motion', [['full', t('Complete')], ['reduced', t('Ridotte')]]),
+      choice(t('Dimensione interfaccia'), t('Più grande per giocare dal divano.'), 'uiScale', [[90, '90%'], [100, '100%'], [110, '110%'], [125, '125%'], [150, '150%']]),
     ] },
-    { id: 'library', label: 'Libreria', rows: () => [
-      choice('Giochi in home', 'Quanti giochi recenti mostrare nella prima riga.', 'homeCount', [[5, '5'], [8, '8'], [10, '10'], [15, '15']]),
-      choice('Ordine della libreria', 'Si cambia anche dalla libreria con LT/RT.', 'sort', SORTS.map(([k, v]) => [k, v])),
-      toggle('Giochi non installati nella home', 'In Libreria ci sono sempre (filtro Installati). Per ora solo Steam.', 'showAll'),
-      ...stores.map(([k, v]) => ({ type: 'toggle', label: `Giochi ${v}`, desc: `Mostra i giochi di ${v} nel launcher.`, on: !(s.hiddenStores || []).includes(k),
+    { id: 'library', label: t('Libreria'), rows: () => [
+      choice(t('Giochi in home'), t('Quanti giochi recenti mostrare nella prima riga.'), 'homeCount', [[5, '5'], [8, '8'], [10, '10'], [15, '15']]),
+      choice(t('Ordine della libreria'), t('Si cambia anche dalla libreria con LT/RT.'), 'sort', SORTS.map(([k, v]) => [k, v])),
+      toggle(t('Giochi non installati nella home'), t('In Libreria ci sono sempre (filtro Installati). Per ora solo Steam.'), 'showAll'),
+      ...stores.map(([k, v]) => ({ type: 'toggle', label: t('Giochi {store}', { store: v }), desc: t('Mostra i giochi di {store} nel launcher.', { store: v }), on: !(s.hiddenStores || []).includes(k),
         set: (on) => save({ hiddenStores: on ? (s.hiddenStores || []).filter((x) => x !== k) : [...(s.hiddenStores || []), k] }) })),
     ] },
-    { id: 'ingame', label: 'In gioco', rows: () => [
-      { type: 'info', label: 'Menu in gioco', desc: 'Apre l’overlay sopra al gioco.', value: 'Alt+Maiusc+G · tasto Xbox' },
-      { type: 'action', label: 'Anteprima menu in gioco', desc: 'Apre l’overlay con il gioco selezionato, senza avviarlo.', btn: 'Prova', run: () => L.previewOverlay(byId(st.focusId)?.id || st.home[0]?.id) },
-      { type: 'action', label: 'Anteprima notifica obiettivo', desc: 'Mostra un obiettivo sbloccato con i colori del gioco selezionato.', btn: 'Prova', run: () => L.previewNotify(byId(st.focusId)?.id || st.home[0]?.id) },
-      { type: 'action', label: 'Anteprima notifica Discord', desc: 'Mostra un messaggio di Discord di prova.', btn: 'Prova', run: () => L.previewDiscord() },
-      { type: 'action', label: 'Prova notifica dentro al gioco', desc: 'Avvia il gioco (es. Red Dead Redemption 2), torna qui, premi Prova e rientra nel gioco: dopo 10 secondi arriva un obiettivo di prova sopra al gioco.', btn: 'Prova tra 10 s', run: () => L.previewNotify(st.playing?.id || byId(st.focusId)?.id, 10000) },
-      toggle('Notifiche obiettivi', 'Mostra un avviso con i colori del gioco quando sblocchi un obiettivo.', 'notifyAch'),
-      toggle('Promemoria pausa', 'Ti ricorda da quanto stai giocando.', 'remind'),
+    { id: 'ingame', label: t('In gioco'), rows: () => [
+      { type: 'info', label: t('Menu in gioco'), desc: t('Apre l’overlay sopra al gioco.'), value: t('Alt+Maiusc+G · tasto Xbox') },
+      { type: 'action', label: t('Anteprima menu in gioco'), desc: t('Apre l’overlay con il gioco selezionato, senza avviarlo.'), btn: t('Prova'), run: () => L.previewOverlay(byId(st.focusId)?.id || st.home[0]?.id) },
+      { type: 'action', label: t('Anteprima notifica obiettivo'), desc: t('Mostra un obiettivo sbloccato con i colori del gioco selezionato.'), btn: t('Prova'), run: () => L.previewNotify(byId(st.focusId)?.id || st.home[0]?.id) },
+      { type: 'action', label: t('Anteprima notifica Discord'), desc: t('Mostra un messaggio di Discord di prova.'), btn: t('Prova'), run: () => L.previewDiscord() },
+      { type: 'action', label: t('Prova notifica dentro al gioco'), desc: t('Avvia il gioco (es. Red Dead Redemption 2), torna qui, premi Prova e rientra nel gioco: dopo 10 secondi arriva un obiettivo di prova sopra al gioco.'), btn: t('Prova tra 10 s'), run: () => L.previewNotify(st.playing?.id || byId(st.focusId)?.id, 10000) },
+      toggle(t('Notifiche obiettivi'), t('Mostra un avviso con i colori del gioco quando sblocchi un obiettivo.'), 'notifyAch'),
+      toggle(t('Promemoria pausa'), t('Ti ricorda da quanto stai giocando.'), 'remind'),
       ...(s.remind ? [
-        choice('Primo promemoria', null, 'remindFirst', [60, 90, 120, 180, 240].map((m) => [m, `dopo ${mins(m)}`])),
-        choice('Poi ripeti', null, 'remindEvery', [30, 60, 90, 120].map((m) => [m, `ogni ${mins(m)}`])),
+        choice(t('Primo promemoria'), null, 'remindFirst', [60, 90, 120, 180, 240].map((m) => [m, t('dopo {t}', { t: mins(m) })])),
+        choice(t('Poi ripeti'), null, 'remindEvery', [30, 60, 90, 120].map((m) => [m, t('ogni {t}', { t: mins(m) })])),
       ] : []),
-      toggle('Metti in pausa il gioco in libreria', 'Quando torni alla libreria dall’overlay il gioco si ferma (la storia non va avanti) fino a quando riprendi. Non vale per i giochi con anti-cheat.', 'freezeAway'),
-      toggle('Silenzia il gioco in libreria', 'Quando torni alla libreria dall’overlay, l’audio del gioco si ferma fino a quando riprendi.', 'muteAway'),
-      choice('Medal: tasto clip', 'Lo stesso tasto impostato in Medal.', 'medalClipKey', MEDAL_KEYS.map((k) => [k, k || 'Nessuno'])),
-      choice('Medal: tasto screenshot', 'Lo stesso tasto impostato in Medal.', 'medalShotKey', MEDAL_KEYS.map((k) => [k, k || 'Nessuno'])),
+      toggle(t('Metti in pausa il gioco in libreria'), t('Quando torni alla libreria dall’overlay il gioco si ferma (la storia non va avanti) fino a quando riprendi. Non vale per i giochi con anti-cheat.'), 'freezeAway'),
+      toggle(t('Silenzia il gioco in libreria'), t('Quando torni alla libreria dall’overlay, l’audio del gioco si ferma fino a quando riprendi.'), 'muteAway'),
+      choice(t('Medal: tasto clip'), t('Lo stesso tasto impostato in Medal.'), 'medalClipKey', MEDAL_KEYS.map((k) => [k, k || t('Nessuno')])),
+      choice(t('Medal: tasto screenshot'), t('Lo stesso tasto impostato in Medal.'), 'medalShotKey', MEDAL_KEYS.map((k) => [k, k || t('Nessuno')])),
     ] },
-    { id: 'sound', label: 'Suoni', rows: () => [
-      { type: 'toggle', label: 'Suoni dell’interfaccia', desc: 'Avvio, movimento, conferma, notifiche.', on: local('sounds', '1') !== '0', set: (v) => { localStorage.setItem('sounds', v ? '1' : '0'); sfx('ok'); drawSettings(); } },
-      { type: 'choice', label: 'Volume suoni', value: Number(local('soundVolume', 100)), options: [25, 50, 75, 100].map((v) => [v, `${v}%`]),
+    { id: 'sound', label: t('Suoni'), rows: () => [
+      { type: 'toggle', label: t('Suoni dell’interfaccia'), desc: t('Avvio, movimento, conferma, notifiche.'), on: local('sounds', '1') !== '0', set: (v) => { localStorage.setItem('sounds', v ? '1' : '0'); sfx('ok'); drawSettings(); } },
+      { type: 'choice', label: t('Volume suoni'), value: Number(local('soundVolume', 100)), options: [25, 50, 75, 100].map((v) => [v, `${v}%`]),
         set: (v) => { localStorage.setItem('soundVolume', String(v)); sfx('ok'); drawSettings(); } },
     ] },
-    { id: 'account', label: 'Account', rows: () => [
+    { id: 'account', label: t('Account'), rows: () => [
       st.epic
-        ? { type: 'action', label: 'Epic Games', desc: `Collegato come ${st.epic.displayName}. Serve per gli obiettivi Epic.`, btn: 'Esci', danger: true, run: async () => { await L.epicLogout(); st.epic = null; toast('Account Epic scollegato.'); drawSettings(); } }
-        : { type: 'action', label: 'Epic Games', desc: 'Accedi per vedere i tuoi obiettivi Epic (la password la scrivi sulla pagina di Epic).', btn: 'Accedi', run: epicLogin },
+        ? { type: 'action', label: 'Epic Games', desc: t('Collegato come {name}. Serve per gli obiettivi Epic.', { name: st.epic.displayName }), btn: t('Esci'), danger: true, run: async () => { await L.epicLogout(); st.epic = null; toast('Account Epic scollegato.'); drawSettings(); } }
+        : { type: 'action', label: 'Epic Games', desc: t('Accedi per vedere i tuoi obiettivi Epic (la password la scrivi sulla pagina di Epic).'), btn: t('Accedi'), run: epicLogin },
       st.discord?.linked
-        ? { type: 'action', label: 'Discord', desc: 'Collegato. Chat, server e chiamate dal pulsante Discord nella home e dall’overlay in gioco.', btn: 'Esci', danger: true,
+        ? { type: 'action', label: 'Discord', desc: t('Collegato. Chat, server e chiamate dal pulsante Discord nella home e dall’overlay in gioco.'), btn: t('Esci'), danger: true,
           run: async () => { await L.discordLogout(); toast('Account Discord scollegato.'); drawSettings(); } }
-        : { type: 'action', label: 'Discord', desc: 'Accedi con il tuo account sulla pagina ufficiale di Discord (email e password le scrivi lì, oppure inquadri il QR con l’app).', btn: 'Collega',
+        : { type: 'action', label: 'Discord', desc: t('Accedi con il tuo account sulla pagina ufficiale di Discord (email e password le scrivi lì, oppure inquadri il QR con l’app).'), btn: t('Collega'),
           run: () => { closeSettings(); setTimeout(openDiscord, 50); } },
-      toggle('Notifiche di Discord', 'Messaggi non letti come pop-up, anche sopra al gioco.', 'discordNotify'),
+      toggle(t('Notifiche di Discord'), t('Messaggi non letti come pop-up, anche sopra al gioco.'), 'discordNotify'),
       discordRpcRow(),
-      { type: 'info', label: 'Steam, Xbox, EA, Ubisoft', desc: 'Letti dal PC, nessun accesso richiesto.', value: 'Automatico' },
+      { type: 'info', label: 'Steam, Xbox, EA, Ubisoft', desc: t('Letti dal PC, nessun accesso richiesto.'), value: t('Automatico') },
     ] },
-    { id: 'info', label: 'Informazioni', rows: () => [
-      { type: 'info', label: 'Arcova', value: appInfo.version ? `versione ${appInfo.version}` : '' },
-      { type: 'info', label: 'Giochi trovati', value: String(st.games.length) },
-      { type: 'action', label: 'Cartella dei dati', desc: appInfo.dataDir, btn: 'Apri', run: () => L.openDataFolder() },
+    { id: 'info', label: t('Informazioni'), rows: () => [
+      { type: 'info', label: 'Dexco', value: appInfo.version ? t('versione {v}', { v: appInfo.version }) : '' },
+      { type: 'action', label: t('Controlla aggiornamenti'), desc: t('Cerca subito una nuova versione su GitHub.'), btn: t('Controlla'), run: () => { upd.manual = true; L.updateCheck(); } },
+      { type: 'info', label: t('Giochi trovati'), value: String(st.games.length) },
+      { type: 'action', label: t('Cartella dei dati'), desc: appInfo.dataDir, btn: t('Apri'), run: () => L.openDataFolder() },
     ] },
   ];
 }
 // Detailed Discord notifications: needs the user's own Discord application (client id + secret).
 function discordRpcRow() {
   const r = st.discord?.rpc || {};
-  const STATE = { on: `Attive${r.user ? ` per ${r.user}` : ''}: vedi chi scrive e cosa.`, waiting: 'In attesa: apri l’app Discord sul PC (non basta quella nel launcher).',
-    authorizing: 'Conferma la richiesta nella finestra dell’app Discord.', error: `Errore: ${r.error}. Ricontrolla Client ID e Secret.` };
-  if (!r.configured) return { type: 'action', label: 'Notifiche dettagliate', desc: 'Mostra chi ti scrive e il testo del messaggio. Serve l’app Discord sul PC e una tua applicazione Discord (5 minuti, una volta sola).', btn: 'Configura', run: discordRpcSetup };
-  return { type: 'action', label: 'Notifiche dettagliate', desc: STATE[r.state] || 'Connessione…', btn: 'Rimuovi', danger: true, run: async () => { await L.discordRpcReset(); toast('Notifiche dettagliate rimosse.'); } };
+  const STATE = { on: r.user ? t('Attive per {user}: vedi chi scrive e cosa.', { user: r.user }) : t('Attive: vedi chi scrive e cosa.'), waiting: t('In attesa: apri l’app Discord sul PC (non basta quella nel launcher).'),
+    authorizing: t('Conferma la richiesta nella finestra dell’app Discord.'), error: t('Errore: {error}. Ricontrolla Client ID e Secret.', { error: r.error }) };
+  if (!r.configured) return { type: 'action', label: t('Notifiche dettagliate'), desc: t('Mostra chi ti scrive e il testo del messaggio. Serve l’app Discord sul PC e una tua applicazione Discord (5 minuti, una volta sola).'), btn: t('Configura'), run: discordRpcSetup };
+  return { type: 'action', label: t('Notifiche dettagliate'), desc: STATE[r.state] || t('Connessione…'), btn: t('Rimuovi'), danger: true, run: async () => { await L.discordRpcReset(); toast('Notifiche dettagliate rimosse.'); } };
 }
 async function discordRpcSetup() {
   const guide = [
-    '1. Apri discord.com/developers/applications (si apre nel browser) e accedi.',
-    '2. “New Application”, un nome qualsiasi (es. Arcova), accetta e crea.',
-    '3. Menu OAuth2: copia il Client ID; “Reset Secret” e copia il Client Secret.',
-    '4. Sempre in OAuth2, “Add Redirect”: scrivi http://localhost e salva.',
-    '5. Incolla qui sotto. Poi l’app Discord ti chiederà di autorizzare: accetta.',
+    t('1. Apri discord.com/developers/applications (si apre nel browser) e accedi.'),
+    t('2. “New Application”, un nome qualsiasi (es. Dexco), accetta e crea.'),
+    t('3. Menu OAuth2: copia il Client ID; “Reset Secret” e copia il Client Secret.'),
+    t('4. Sempre in OAuth2, “Add Redirect”: scrivi http://localhost e salva.'),
+    t('5. Incolla qui sotto. Poi l’app Discord ti chiederà di autorizzare: accetta.'),
   ].join('\n');
   L.discordDevPortal();
-  const v = await ask('Notifiche dettagliate di Discord', guide, 'Collega', [{ label: 'Client ID' }, { label: 'Client Secret', secret: true }]);
+  const v = await ask(t('Notifiche dettagliate di Discord'), guide, t('Collega'), [{ label: 'Client ID' }, { label: 'Client Secret', secret: true }]);
   if (!v) return;
   const err = await L.discordRpcSetup({ clientId: v[0], clientSecret: v[1] });
   if (err) { toast(err); return; }
@@ -725,8 +728,8 @@ async function discordRpcSetup() {
 async function epicLogin() {
   try {
     const r = await L.epicLogin();
-    if (r) { st.epic = r; toast(`Collegato come ${r.displayName}: ora vedi gli obiettivi Epic.`); }
-  } catch (e) { toast(`Accesso a Epic non riuscito: ${String(e?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')}`); }
+    if (r) { st.epic = r; toast(t('Collegato come {name}: ora vedi gli obiettivi Epic.', { name: r.displayName })); }
+  } catch (e) { toast(t('Accesso a Epic non riuscito: {error}', { error: String(e?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '') })); }
   drawSettings();
 }
 // Applied at once (quick repeated presses build on each other), then saved.
@@ -791,7 +794,7 @@ function control(r) {
   }
   if (r.type === 'color') {
     const c = el('span', 'swatches');
-    for (const [k, t] of r.options) { const sw = el('span', 'sw' + (k === r.value ? ' on' : '')); sw.dataset.v = k; sw.title = t.label; sw.style.background = `linear-gradient(135deg, ${t.accent} 55%, ${t.bg} 55%)`; c.append(sw); }
+    for (const [k, t] of r.options) { const sw = el('span', 'sw' + (k === r.value ? ' on' : '')); sw.dataset.v = k; sw.title = window.t(t.label); sw.style.background = `linear-gradient(135deg, ${t.accent} 55%, ${t.bg} 55%)`; c.append(sw); }
     return c;
   }
   if (r.type === 'action') return el('span', 'sbtn' + (r.danger ? ' danger' : ''), r.btn);
@@ -982,12 +985,13 @@ function poll(t) {
 requestAnimationFrame(poll);
 
 // ---------- boot ----------
-function tick() { $('clock').textContent = new Date().toLocaleTimeString('it', { hour: '2-digit', minute: '2-digit' }); }
+function tick() { $('clock').textContent = new Date().toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }); }
 tick(); setInterval(tick, 10000);
 setInput('kb');
 L.onGamesUpdated((g) => { stamp(); setGames(g); });
 L.getSettings().then((s) => {
   st.settings = s;
+  if (s.lang && s.lang !== LANG) { localStorage.setItem('lang', s.lang); location.reload(); return; } // main's choice wins
   if (localStorage.getItem('showUninstalled') === '1' && !s.showAll) save({ showAll: true }); // older versions kept it here
   localStorage.removeItem('showUninstalled');
   applySettings();
@@ -997,7 +1001,7 @@ L.listGames().then(setGames, () => setGames([]));
 // ---------- start-up animation ----------
 // Plays at start, or (started by Sunshine) once the Moonlight client has connected, and again on each
 // new connection. Ends by opening onto home with the row's entrance.
-$('intro').querySelector('.i-word').append(...[...'Arcova'].map((ch) => el('span', null, ch)));
+$('intro').querySelector('.i-word').append(...[...'Dexco'].map((ch) => el('span', null, ch)));
 async function intro() {
   if (st.intro) return;
   st.intro = st.introPlayed = true;
@@ -1101,7 +1105,7 @@ function discordStatus(s) {
   const n = s?.unread || 0;
   $('dc-badge').hidden = !n;
   $('dc-badge').textContent = n > 9 ? '9+' : String(n);
-  $('dc-btn').title = s?.linked ? `Discord${n ? ` · ${n} non letti` : ''}` : 'Discord · non collegato';
+  $('dc-btn').title = s?.linked ? (n ? t('Discord · {n} non letti', { n }) : 'Discord') : t('Discord · non collegato');
   st.discord = s;
   if (topView() === 'settings') drawSettings();
 }
@@ -1110,3 +1114,16 @@ L.onDiscord?.((type, data) => {
   else if (type === 'back' && topView() === 'discord') back();
 });
 L.discordStatus?.().then(discordStatus, () => {});
+
+// ---------- updates ----------
+// Main checks GitHub at start; a new version is offered once the start-up animation is over.
+const upd = { manual: false };
+L.onUpdate?.(async (type, d) => {
+  if (type === 'available') {
+    while (st.intro || st.ask) await new Promise((r) => setTimeout(r, 300));
+    const text = t('Dexco {v} è pronto. Novità:', { v: d.version }) + '\n\n' + (d.notes || '').slice(0, 600);
+    if (await ask(t('Aggiornamento disponibile'), text, t('Aggiorna ora e riavvia'))) L.updateInstall();
+  } else if (type === 'progress') $('status').textContent = t('Scaricamento aggiornamento… {p}%', { p: d });
+  else if (upd.manual) toast(type === 'none' ? t('Dexco è aggiornato.') : t('Controllo aggiornamenti non riuscito.'));
+  if (type !== 'progress') upd.manual = false;
+});
