@@ -1,0 +1,6 @@
+{
+  "id": "neon-night", "name": "Neon Night", "author": "Dexco", "version": "1.0.0",
+  "dexco": ">=0.1.0",
+  "colors": { "mode": "fixed", "accent": "#ff2bd6", "bg": "#0b0614", "fg": "#f5f0ff" },
+  "css": "theme.css"
+}

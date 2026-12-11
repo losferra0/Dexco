@@ -1,0 +1,67 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const os = require('os');
+const fs = require('fs');
+const path = require('path');
+const { cleanCss, themeCss, fixedColors } = require('../src/main/community/themes');
+
+test('cleanCss removes remote urls however they are written', () => {
+  const bad = [
+    'a{background:url(https://x.com/a.png)}',
+    'a{background:url( "//x.com/a" )}',
+    'a{background:url(HTTPS://x)}',
+    '@import "y.css";\na{color:red}',
+    'a{background:image-set("https://x.com/a.png" 1x)}',
+    'a{background:url(\\68ttps://x.com)}',
+    'a{background:url("\\000068ttps://x.com")}',
+    'a{background:-webkit-image-set(url(https://x.com/a.png) 1x)}',
+    'a{background:url(data:image/png;base64,AAAA)}',
+    'a{background:url(C:/x.png)}',
+  ];
+  for (const css of bad) {
+    const out = cleanCss(css);
+    assert.ok(!/x\.com|y\.css|https?:|data:|C:/i.test(out), `kept something remote: ${css} -> ${out}`);
+  }
+});
+
+test('cleanCss keeps relative urls and drops ones that climb out', () => {
+  assert.ok(cleanCss('a{background:url(img/a.png)}').includes('img/a.png'));
+  assert.ok(cleanCss('a{background:url("img/a.png")}').includes('img/a.png'));
+  assert.ok(cleanCss('a{background:image-set("img/a.png" 1x)}').includes('img/a.png'));
+  assert.ok(!cleanCss('a{background:url(../a.png)}').includes('a.png'));
+  assert.ok(!cleanCss('a{background:url(img/../../a.png)}').includes('a.png'));
+  assert.ok(!cleanCss('a{background:url(/a.png)}').includes('a.png'));
+});
+
+test('cleanCss strips unsafe parts and keeps the rest', () => {
+  const out = cleanCss('@import "y.css";\na{color:red;background:url(https://x.com/a.png)}\nb{color:blue}');
+  assert.ok(out.includes('color:red') && out.includes('b{color:blue}'));
+});
+
+test('themeCss: fixed colors and game mode', () => {
+  const pkg = (colors, extra = {}) => ({ ok: true, dir: os.tmpdir(), manifest: { colors, ...extra } });
+  const fixed = themeCss(pkg({ mode: 'fixed', accent: '#ff2bd6', bg: '#0b0614', fg: '#f5f0ff' }));
+  assert.ok(fixed.includes('--accent:#ff2bd6') && fixed.includes('--bg:#0b0614') && fixed.includes('--fg:#f5f0ff'));
+  const game = themeCss(pkg({ mode: 'game', accent: '#ff2bd6', bg: '#0b0614', fg: '#f5f0ff' }));
+  assert.ok(!game.includes('--accent') && !game.includes('--bg') && game.includes('--fg:#f5f0ff'));
+  assert.strictEqual(themeCss({ ok: false, dir: os.tmpdir(), manifest: {} }), '');
+  assert.deepStrictEqual(fixedColors(pkg({ mode: 'fixed', accent: '#ff2bd6', bg: '#0b0614' })), { accent: '#ff2bd6', bg: '#0b0614' });
+  assert.strictEqual(fixedColors(pkg({ mode: 'game', accent: '#ff2bd6', bg: '#0b0614' })), null);
+});
+
+test('themeCss: rejects hostile color values', () => {
+  const out = themeCss({ ok: true, dir: os.tmpdir(), manifest: { colors: { mode: 'fixed', accent: 'red;}a{background:url(https://x.com)', bg: '#000' } } });
+  assert.ok(!out.includes('x.com'));
+});
+
+test('themeCss: font, css file and relative urls become file:/// inside the theme folder', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dexco-theme-'));
+  fs.writeFileSync(path.join(dir, 'theme.css'), 'a{background:url(img/a.png)} @import "z.css"; b{background:url(https://x.com/q)}');
+  const out = themeCss({ ok: true, dir, manifest: { font: 'fonts/Dummy.woff2', css: 'theme.css', colors: { mode: 'game' } } });
+  assert.ok(/@font-face/.test(out) && /file:\/\/\/.*fonts\/Dummy\.woff2/.test(out));
+  assert.ok(/url\("file:\/\/\/[^"]*img\/a\.png"\)/.test(out));
+  assert.ok(!/x\.com|z\.css/.test(out));
+  const esc = themeCss({ ok: true, dir, manifest: { font: '../evil.woff2', css: '../theme.css', colors: { mode: 'game' } } });
+  assert.ok(!/evil/.test(esc) && !/@font-face/.test(esc));
+  fs.rmSync(dir, { recursive: true, force: true });
+});

@@ -201,12 +201,21 @@ function paletteOf(g) {
   }
   return palettes.get(g.id);
 }
+// Community themes (folders in themes\<id>): the list comes from main, the CSS is applied by communityTheme.js.
+let ctPkgs = [];
+const ctRefresh = () => L.themesList?.().then((l) => { ctPkgs = l; applySettings(); }).catch(() => {});
+// True when the chosen community theme brings its own colors: they come from its CSS, not from the game.
+function ctFixed() {
+  const s = st.settings;
+  if (s.theme !== 'community' || !s.communityTheme) return false;
+  return ctPkgs.find((p) => p.id === s.communityTheme && p.ok)?.manifest?.colors?.mode === 'fixed';
+}
 let themeWant = null;
 async function theme(g) {
-  if (st.settings.theme === 'fixed') return; // Settings > Aspetto > Tema: Fisso
+  if (st.settings.theme === 'fixed' || ctFixed()) return; // Settings > Aspetto > Tema: Fisso / community with fixed colors
   themeWant = g.id;
   const p = await paletteOf(g);
-  if (themeWant !== g.id) return;
+  if (themeWant !== g.id || ctFixed()) return;
   body.style.setProperty('--accent', p.accent);
   body.style.setProperty('--bg', p.bg);
 }
@@ -614,6 +623,8 @@ $('search').addEventListener('blur', () => { st.searching = false; });
 // Controller: LB/RB or left/right between panes, up/down rows, A toggles/cycles, B closes.
 let appInfo = { themes: {} };
 L.appInfo?.().then((i) => { appInfo = i; applySettings(); }).catch(() => {});
+ctRefresh();
+L.onThemeChanged?.(ctRefresh);
 const SICON = {
   general: '<path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM19.4 13.5l1.6 1.2-1.8 3.1-1.9-.7a7.6 7.6 0 0 1-2 1.2l-.3 2H11l-.3-2a7.6 7.6 0 0 1-2-1.2l-1.9.7L5 14.7l1.6-1.2a7.7 7.7 0 0 1 0-2.4L5 9.9l1.8-3.1 1.9.7a7.6 7.6 0 0 1 2-1.2l.3-2H13l.3 2a7.6 7.6 0 0 1 2 1.2l1.9-.7 1.8 3.1-1.6 1.2a7.7 7.7 0 0 1 0 2.4z"/>',
   look: '<path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.3 0 1.8-.9 1.4-1.9-.5-1.2.2-2.3 1.5-2.3h1.6a4 4 0 0 0 4-4c0-4.9-3.8-8.8-8.5-8.8z"/><circle cx="7.8" cy="11" r="1.2"/><circle cx="10.5" cy="7.4" r="1.2"/><circle cx="15" cy="7.8" r="1.2"/>',
@@ -649,7 +660,9 @@ function settingCats() {
       { type: 'action', label: t('Esci dal launcher'), btn: t('Esci'), danger: true, run: () => L.quit() },
     ] },
     { id: 'look', label: t('Aspetto'), rows: () => [
-      choice(t('Tema'), t('I colori seguono il gioco selezionato, oppure restano sempre gli stessi.'), 'theme', [['game', t('Colori del gioco')], ['fixed', t('Fisso')]]),
+      choice(t('Tema'), t('I colori seguono il gioco selezionato, oppure restano sempre gli stessi.'), 'theme', [['game', t('Colori del gioco')], ['fixed', t('Fisso')], ['community', t('Della community')]]),
+      ...(s.theme === 'community' ? [{ type: 'choice', label: t('Tema della community'), desc: t('Le cartelle in themes dentro alla cartella dei dati di Dexco. I temi non validi sono in Community.'),
+        value: s.communityTheme || '', options: [['', t('Nessuno')], ...ctPkgs.filter((p) => p.ok).map((p) => [p.id, p.name])], set: (v) => save({ communityTheme: v || null }) }] : []),
       ...(s.theme === 'fixed' ? [{ type: 'color', label: t('Colore del tema'), value: s.accent, options: Object.entries(appInfo.themes || {}), set: (v) => save({ accent: v }) }] : []),
       toggle(t('Sfondo del gioco in home'), t('Mostra l’immagine del gioco selezionato dietro alla home.'), 'homeBg'),
       choice(t('Animazioni'), t('Ridotte: passaggi istantanei, meno movimento.'), 'motion', [['full', t('Complete')], ['reduced', t('Ridotte')]]),
@@ -766,7 +779,8 @@ function applySettings() {
   body.classList.toggle('swap', !!s.swapAB);
   tick(); saverArm();
   const fixed = s.theme === 'fixed' && appInfo.themes?.[s.accent];
-  if (fixed) { body.style.setProperty('--accent', fixed.accent); body.style.setProperty('--bg', fixed.bg); }
+  if (ctFixed()) { body.style.removeProperty('--accent'); body.style.removeProperty('--bg'); } // the theme CSS sets them
+  else if (fixed) { body.style.setProperty('--accent', fixed.accent); body.style.setProperty('--bg', fixed.bg); }
   else { const g = st.cur && topView() === 'detail' ? st.cur : byId(st.focusId); if (g) theme(g); }
   setGames(st.games);
   if (topView() === 'main') homeFocus(st.hIdx, true);

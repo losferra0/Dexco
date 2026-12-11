@@ -49,6 +49,9 @@ contextBridge.exposeInMainWorld('launcher', {
   setVolume: (pct) => ipcRenderer.invoke('game:volume', pct),
   medalList: () => ipcRenderer.invoke('medal:list'),
   medalClips: (id) => ipcRenderer.invoke('medal:clips', id),
+  themesList: () => ipcRenderer.invoke('themes:list'), // community themes: Pkg[]
+  themeCss: () => ipcRenderer.invoke('themes:css'), // CSS of the active community theme ('' if none)
+  onThemeChanged: (cb) => { ipcRenderer.on('theme:changed', () => cb()); },
   appInfo: () => ipcRenderer.invoke('app:info'), // { version, electron, themes, dataDir }
   previewOverlay: (id) => ipcRenderer.invoke('preview:overlay', id),
   previewNotify: (id, delay) => ipcRenderer.invoke('preview:notify', id, delay),

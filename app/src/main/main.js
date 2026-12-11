@@ -16,6 +16,8 @@ const medal = require('./medal');
 const epicAccount = require('./epicAccount');
 const overlay = require('./overlay');
 const gamepad = require('./gamepad');
+const { scanDir } = require('./community/manifest');
+const communityThemes = require('./community/themes');
 
 const OVERLAY_KEY = 'Alt+Shift+G'; // keyboard shortcut for the in-game overlay
 
@@ -25,7 +27,8 @@ if (!process.argv.some((x) => x.startsWith('--user-data-dir'))) app.setPath('use
 const DEFAULT_SETTINGS = {
   lang: 'en', autostart: true, fullscreen: false, refreshMinutes: 10,
   // look: theme 'game' (colors of the focused game) or 'fixed' (one of THEMES)
-  theme: 'game', accent: 'graphite', homeBg: true, motion: 'full', uiScale: 100,
+  // 'community': the theme chosen in communityTheme (a folder in themes\<id>)
+  theme: 'game', accent: 'graphite', communityTheme: null, homeBg: true, motion: 'full', uiScale: 100,
   // library
   homeCount: 5, sort: 'az', showAll: false, hiddenStores: [], favorites: [],
   // in game
@@ -46,10 +49,27 @@ const THEMES = {
   red: { label: 'Rosso', accent: '#f87171', bg: '#190b0b' },
   pink: { label: 'Rosa', accent: '#f472b6', bg: '#190b14' },
 };
-// Colors for the overlay and notifications: the game's, or the fixed theme.
-const gameColors = async (art) => (settings.theme === 'fixed' ? THEMES[settings.accent] || THEMES.graphite : art ? palette(art).catch(() => null) : null);
-
 const file = (name) => path.join(app.getPath('userData'), name);
+
+// Community packages live under one root. Smoke runs use a throw-away folder, never the user's data.
+let smokeRoot = null;
+function communityDir(sub) {
+  if (SMOKE) smokeRoot = smokeRoot || fs.mkdtempSync(path.join(require('os').tmpdir(), 'dexco-smoke-'));
+  const dir = path.join(SMOKE ? smokeRoot : app.getPath('userData'), sub);
+  try { fs.mkdirSync(dir, { recursive: true }); } catch { /* read-only disk: scans just find nothing */ }
+  return dir;
+}
+const listThemes = () => scanDir('theme', communityDir('themes'), app.getVersion());
+const activeTheme = () => (settings.theme === 'community' && settings.communityTheme ? listThemes().find((p) => p.id === settings.communityTheme && p.ok) || null : null);
+
+// Colors for the overlay and notifications: the fixed theme (built-in or community), or the game's.
+const gameColors = async (art) => {
+  if (settings.theme === 'community') {
+    const c = communityThemes.fixedColors(activeTheme());
+    if (c) return c;
+  } else if (settings.theme === 'fixed') return THEMES[settings.accent] || THEMES.graphite;
+  return art ? palette(art).catch(() => null) : null;
+};
 
 // Diagnostics: what main logs also goes to userData/launcher.log (started over past 1 MB),
 // so a game session that misbehaves can be looked at afterwards.
@@ -68,6 +88,7 @@ function readJson(name, fallback) {
   try { return JSON.parse(fs.readFileSync(file(name), 'utf8')); } catch { return fallback; }
 }
 function writeJson(name, data) {
+  if (SMOKE && name === 'settings.json') return; // smoke changes settings in memory only
   const target = file(name);
   fs.writeFileSync(target + '.tmp', JSON.stringify(data, null, 2));
   fs.renameSync(target + '.tmp', target); // atomic-ish: never leave a half-written cache
@@ -437,6 +458,15 @@ function createWindow() {
   }, 600));
 }
 
+// Tell every window (launcher, overlay, notifications) to reload the community theme CSS.
+const themeChanged = () => { for (const w of BrowserWindow.getAllWindows()) w.webContents.send('theme:changed'); };
+let themeTimer = null;
+function watchThemes() {
+  try {
+    fs.watch(communityDir('themes'), { recursive: true }, () => { clearTimeout(themeTimer); themeTimer = setTimeout(themeChanged, 500); }).on('error', () => {});
+  } catch (e) { console.error('themes watch', e.message); }
+}
+
 function setupIpc() {
   ipcMain.handle('games:list', () => games);
   ipcMain.handle('games:refresh', () => refresh());
@@ -487,6 +517,8 @@ function setupIpc() {
   ipcMain.handle('discord:bounds', (_e, b) => discord.setBounds(b));
   ipcMain.handle('discord:hide', (e) => discord.hide(sender(e)));
   ipcMain.handle('discord:logout', () => discord.logout());
+  ipcMain.handle('themes:list', () => listThemes());
+  ipcMain.handle('themes:css', () => communityThemes.themeCss(activeTheme()));
   ipcMain.handle('settings:set', (_e, patch) => {
     settings = { ...settings, ...patch };
     writeJson('settings.json', settings);
@@ -494,6 +526,7 @@ function setupIpc() {
     notifyStyle();
     applyAutostart();
     if ('fullscreen' in patch) win?.setFullScreen(!!settings.fullscreen);
+    if ('theme' in patch || 'communityTheme' in patch) themeChanged();
     return settings;
   });
 }
@@ -541,7 +574,22 @@ async function smoke() {
     console.log(`[smoke] lingua, testi non tradotti: ${left}`);
     console.log(`[smoke] discord: mostrato=${discord.isShownIn(win)} frame=${frame} view=${JSON.stringify(win.contentView.children.at(-1)?.getBounds())}`);
   }
+  await smokeCommunity();
   app.quit();
+}
+
+// Community themes: copy the example theme into the throw-away community root, pick it, read the color it sets.
+async function smokeCommunity() {
+  const example = path.join(__dirname, '..', '..', '..', 'examples', 'themes', 'neon-night');
+  if (!fs.existsSync(example)) return console.log('[smoke] tema: esempio non trovato');
+  fs.cpSync(example, path.join(communityDir('themes'), 'neon-night'), { recursive: true });
+  const list = listThemes();
+  console.log(`[smoke] temi: ${list.map((p) => `${p.id}=${p.ok ? 'ok' : p.error}`).join(', ')}`);
+  await win.webContents.executeJavaScript("save({ theme: 'community', communityTheme: 'neon-night' })");
+  await wait(3000); // --accent is animated: wait for the transition to end
+  const accent = await win.webContents.executeJavaScript(`(() => { const v = getComputedStyle(document.body).getPropertyValue('--accent').trim(), m = /^rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)/.exec(v);
+    return m ? '#' + m.slice(1, 4).map((n) => (+n).toString(16).padStart(2, '0')).join('') : v; })()`);
+  console.log(`[smoke] tema: ${accent}`);
 }
 
 // README screenshots (smoke run with DEXCO_SHOTS=<folder>): home, library, a game, settings, overlay, notifications.
@@ -592,6 +640,7 @@ if (!app.requestSingleInstanceLock()) {
     ownStats = readJson('stats.json', {});
     games = readJson('games.json', []);
     setupIpc();
+    watchThemes();
     if (!SMOKE) applyAutostart();
     createWindow();
     if (SMOKE) return smoke();

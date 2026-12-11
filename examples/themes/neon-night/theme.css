@@ -1,0 +1,5 @@
+/* Neon Night: a pink glow around the focused cover. Only variables and classes of Dexco's stylesheet are used. */
+.card.focus {
+  outline: 2px solid var(--accent);
+  box-shadow: 0 0 24px color-mix(in srgb, var(--accent) 70%, transparent);
+}
