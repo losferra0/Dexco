@@ -78,13 +78,13 @@ Requirements: Windows 10/11, Node.js 20+.
 npm install
 npm start          # run in development
 npm run smoke      # quick self-test
-npm run dist       # build installers into dist/
+npm run dist       # build the installers into dist/
 ```
 
-`build/make-helper.cmd` rebuilds the small native helper (`src/main/native/glhelper.exe`), which handles
-muting, focus, pausing and closing games.
+Each of these first compiles the small native helper (`src/main/native/glhelper.cs`) with the C# compiler
+that ships with Windows. The helper handles muting, focus, pausing and closing games.
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for how it works (in Italian).
+[ARCHITECTURE.md](ARCHITECTURE.md) explains how it works (in Italian).
 
 ## Privacy
 

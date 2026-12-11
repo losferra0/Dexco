@@ -1,6 +1,7 @@
 node_modules/
 dist/
-release/
-# Generated from this PC's game library (titles, playtime, achievements): rebuild with test/make-stub.js
-test/stub.js
+# Local test pages (built from this PC's game library)
+test/
 .claude/
+# Built by build/make-helper.cmd (npm runs it before start, smoke and dist)
+src/main/native/glhelper.exe

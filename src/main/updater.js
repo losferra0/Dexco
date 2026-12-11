@@ -1,12 +1,12 @@
-// Updates from GitHub Releases (the public "dexco-releases" repo: the code repo is private, and a private
-// feed would need a token inside the app). Checked at start; the launcher asks before installing.
+// Updates from this repository's GitHub Releases (latest.yml + the installers). Checked at start; the
+// launcher asks before installing. Needs the repository to be public: a private feed would need a token in the app.
 // NSIS installs update in place (download + silent install + restart). The MSI and unpacked builds can't
 // be updated by electron-updater: for them the launcher only offers the release page.
 const { app, shell } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
-const RELEASES = 'https://github.com/losferra0/dexco-releases/releases/latest';
+const RELEASES = 'https://github.com/losferra0/Dexco/releases/latest';
 let updater = null;
 let send = () => {};
 

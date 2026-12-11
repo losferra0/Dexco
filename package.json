@@ -2,13 +2,17 @@
   "name": "dexco",
   "productName": "Dexco",
   "version": "0.1.0",
-  "description": "Dexco: tutti i tuoi giochi (Steam, Epic, EA, Ubisoft, Xbox) in un solo posto, pensato per il controller",
+  "description": "Dexco turns your Windows PC into a console: one controller-first launcher for Steam, Epic, EA, Ubisoft and Xbox games.",
   "main": "src/main/main.js",
   "scripts": {
     "postinstall": "node node_modules/electron/install.js",
     "start": "electron .",
     "smoke": "electron . --smoke",
-    "dist": "electron-builder --win"
+    "dist": "electron-builder --win --publish never",
+    "helper": "build\\make-helper.cmd",
+    "prestart": "npm run helper",
+    "presmoke": "npm run helper",
+    "predist": "npm run helper"
   },
   "build": {
     "appId": "app.dexco.launcher",
@@ -34,7 +38,8 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Dexco"
+      "shortcutName": "Dexco",
+      "differentialPackage": false
     },
     "msi": {
       "oneClick": false,
@@ -46,7 +51,7 @@
     "publish": {
       "provider": "github",
       "owner": "losferra0",
-      "repo": "dexco-releases",
+      "repo": "Dexco",
       "releaseType": "release"
     }
   },
@@ -58,5 +63,10 @@
     "electron-updater": "^6.8.11",
     "koffi": "^2.16.4"
   },
-  "author": "Dexco"
+  "author": "Dexco",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/losferra0/Dexco.git"
+  },
+  "homepage": "https://github.com/losferra0/Dexco"
 }
