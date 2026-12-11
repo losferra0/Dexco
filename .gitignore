@@ -3,4 +3,4 @@ dist/
 release/
 # Generated from this PC's game library (titles, playtime, achievements): rebuild with test/make-stub.js
 test/stub.js
-.claude/settings.local.json
+.claude/
