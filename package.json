@@ -1,0 +1,55 @@
+{
+  "name": "arcova",
+  "productName": "Arcova",
+  "version": "0.1.0",
+  "description": "Arcova: tutti i tuoi giochi (Steam, Epic, EA, Ubisoft, Xbox) in un solo posto, pensato per il controller",
+  "main": "src/main/main.js",
+  "scripts": {
+    "postinstall": "node node_modules/electron/install.js",
+    "start": "electron .",
+    "smoke": "electron . --smoke",
+    "dist": "electron-builder --win"
+  },
+  "build": {
+    "appId": "app.arcova.launcher",
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "src/main/native/*.exe"
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        "nsis",
+        "msi"
+      ]
+    },
+    "directories": {
+      "output": "dist"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Arcova"
+    },
+    "msi": {
+      "oneClick": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Arcova"
+    },
+    "artifactName": "Arcova-${version}-Setup.${ext}"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "koffi": "^2.16.4"
+  },
+  "author": "Arcova"
+}

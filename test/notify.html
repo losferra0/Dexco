@@ -1,0 +1,18 @@
+<!-- Test page for in-game notifications: the real notify page with a fake API. -->
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><title>Notify test</title>
+<link rel="stylesheet" href="../src/renderer/fonts.css"><link rel="stylesheet" href="../src/renderer/notify.css">
+<style>html { background: url(https://shared.steamstatic.com/store_item_assets/steam/apps/1174180/library_hero.jpg) center / cover; }</style>
+</head><body>
+<div id="stack" aria-live="polite"></div>
+<script>
+  let cb; window.launcher = { onNotify: (f) => { cb = f; }, notifyIdle: async () => {} };
+  const hero = 'https://shared.steamstatic.com/store_item_assets/steam/apps/1174180/library_hero.jpg';
+  const pal = { accent: 'hsl(8 75% 60%)', bg: 'hsl(8 35% 8%)' };
+  addEventListener('load', () => {
+    cb({ kind: 'ach', label: 'Obiettivo sbloccato', title: 'Tanto di cappello', text: "Completa l'introduzione e la Cerimonia dello Smistamento", icon: 'https://shared-static-prod.epicgames.com/epic-achievements/1fe6c9f68a644626a4e400c56ad4ef6d/e97659b501af4e3981d5430dad170911/icons/ca152bf9e03b154510c9f43779eebbe4', art: hero, palette: pal });
+    cb({ kind: 'remind', label: 'Promemoria', title: 'Stai giocando da 2 ore', text: 'Che ne dici di una pausa? Sgranchisciti e riposa gli occhi.', art: hero, palette: pal });
+  });
+</script>
+<script src="../src/renderer/sounds.js"></script><script src="../src/renderer/notify.js"></script>
+</body></html>

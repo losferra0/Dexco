@@ -1,0 +1,69 @@
+<!-- Test page for the in-game overlay: the real overlay page with the fake API (stub.js). Opens with the 2nd game. -->
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><title>Overlay test</title>
+<link rel="stylesheet" href="../src/renderer/fonts.css"><link rel="stylesheet" href="../src/renderer/overlay.css">
+<style>html { background: url(https://shared.steamstatic.com/store_item_assets/steam/apps/1174180/library_hero.jpg) center / cover; }</style>
+</head><body data-input="pad">
+<div id="scrim"></div>
+  <aside id="panel" aria-label="Menu di gioco">
+    <header id="art">
+      <div id="art-bg"></div>
+      <h1 id="o-title"></h1>
+    </header>
+    <p id="o-session"></p>
+    <nav id="menu">
+      <button class="item" data-act="resume"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg>Riprendi gioco</button>
+      <button class="item" data-act="volume"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Volume <span class="val vol"><span class="arr" data-d="-10">‹</span><span class="vbar"><i id="o-vbar"></i></span><span id="o-vol"></span><span class="arr" data-d="10">›</span></span></button>
+      <button class="item" data-act="ach"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H4.5v1.5A3.5 3.5 0 0 0 8 11M16 6h3.5v1.5A3.5 3.5 0 0 1 16 11M12 13v4M8.5 20h7M10 17h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Obiettivi <span id="o-ach-count" class="val"></span></button>
+      <button class="item" data-act="media"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6.5" width="13" height="11" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 10.5l4.5-2.5v8L16 13.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Clip e screenshot <span class="val">Medal</span></button>
+      <button class="item" data-act="discord"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.3 5.6A16.5 16.5 0 0 0 15.2 4.3l-.5 1a15 15 0 0 0-5.4 0l-.5-1a16.5 16.5 0 0 0-4.1 1.3C2.1 9.5 1.4 13.3 1.8 17a16.6 16.6 0 0 0 5 2.5l1.1-1.7a10.7 10.7 0 0 1-1.7-.8l.4-.3a11.8 11.8 0 0 0 10.8 0l.4.3c-.5.3-1.1.6-1.7.8l1.1 1.7a16.6 16.6 0 0 0 5-2.5c.5-4.3-.8-8-2.9-11.4zM8.7 14.8c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2zm6.6 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2z" fill="currentColor"/></svg>Discord <span id="o-dc" class="val dc-n" hidden></span></button>
+      <button class="item" data-act="library"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4.5h6.5v6.5H4zM13.5 4.5H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Libreria</button>
+      <button class="item danger" data-act="close"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v8M7 6.5a7 7 0 1 0 10 0" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>Chiudi gioco</button>
+    </nav>
+    <footer id="o-clock"></footer>
+  </aside>
+  <section id="dc" class="side" aria-label="Discord" hidden>
+    <h2>Discord</h2>
+    <div id="dc-frame"><p class="empty">Caricamento di Discord…<br>Se non hai collegato l’account, accedi qui o da Impostazioni › Account.</p></div>
+  </section>
+  <section id="ach" class="side" aria-label="Obiettivi" hidden>
+    <h2>Obiettivi <span id="o-ach-count2" class="val"></span></h2>
+    <div id="o-ach-list"></div>
+  </section>
+  <section id="media" class="side" aria-label="Clip e screenshot" hidden>
+    <h2>Clip e screenshot <span class="val" id="m-count"></span></h2>
+    <div id="m-actions">
+      <button class="mbtn" data-cap="clip"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7" fill="currentColor"/></svg>Salva clip <kbd id="k-clip"></kbd></button>
+      <button class="mbtn" data-cap="shot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5h3l1.5-2.5h7L17 8.5h3v10H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Screenshot <kbd id="k-shot"></kbd></button>
+    </div>
+    <p id="m-note" class="empty" hidden></p>
+    <div id="m-grid"></div>
+  </section>
+  <div id="viewer" hidden></div>
+  <div id="confirm" role="alertdialog" aria-labelledby="c-title" hidden>
+    <div class="box">
+      <h2 id="c-title"></h2>
+      <p>Il gioco verrà chiuso subito, senza salvare: i progressi non salvati andranno persi.<br>Per non perdere nulla, salva ed esci dal menu del gioco.</p>
+      <div class="btns">
+        <button class="btn" data-c="no">Annulla</button>
+        <button class="btn danger" data-c="yes">Chiudi senza salvare</button>
+      </div>
+    </div>
+  </div>
+  <script src="stub.js"></script>
+<script>
+  const games = []; window.launcher.listGames().then((g) => games.push(...g));
+  let cb; Object.assign(window.launcher, {
+    onOverlay: (f) => { cb = f; },
+    overlayHide: async () => cb('close'), overlayHidden: async () => setTimeout(() => cb('open', info()), 1500),
+    closeGame: async () => console.log('closeGame'),
+    resumeGame: async () => cb('close'), toLibrary: async () => cb('close'),
+    setVolume: async (v) => { window.__vol = v; },
+    medalCapture: async (k) => { window.__cap = k; cb('close'); },
+    medalList: async () => [1174180, 1091500, 730, 570, 1245620].map((id, i) => ({ type: i % 2 ? 'shot' : 'clip', url: `https://shared.steamstatic.com/store_item_assets/steam/apps/${id}/library_hero.jpg`, thumb: `https://shared.steamstatic.com/store_item_assets/steam/apps/${id}/library_hero.jpg`, time: Date.now() - i * 1e6 })),
+  });
+  const info = () => { const g = games[1]; return { id: g.id, title: g.title, images: g.images, stats: g.stats, startedAt: Date.now() - 25 * 60000, canClose: true, volume: 80, medal: { clip: 'F8', shot: '' }, palette: { accent: 'hsl(2 70% 62%)', bg: 'hsl(2 35% 8%)' } }; };
+  window.addEventListener('load', () => setTimeout(() => cb('open', info()), 600));
+</script>
+<script src="../src/renderer/sounds.js"></script><script src="../src/renderer/overlay.js"></script>
+</body></html>

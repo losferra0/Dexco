@@ -1,0 +1,1112 @@
+'use strict';
+const $ = (id) => document.getElementById(id);
+const L = window.launcher;
+const body = document.body;
+const sysReduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let reduced = sysReduced; // or Settings > Aspetto > Animazioni: Ridotte
+const E = 'cubic-bezier(.2, .8, .2, 1)'; // shared easing
+
+const st = {
+  games: [], home: [], lib: [], query: '',
+  showAll: false,
+  stack: ['main'], // open views, last on top: main | library | detail | settings
+  hIdx: 0, lIdx: 0, cur: null, focusId: null,
+  busy: false, launching: false, searching: false,
+  filter: localStorage.getItem('libFilter') || 'all',
+  playing: null, // { id, title } of the game left running while the launcher is in front
+  ask: null,
+  settings: {},
+};
+const topView = () => st.stack[st.stack.length - 1];
+const VIEW_EL = { main: 'home', library: 'library', detail: 'detail', discord: 'discord' };
+
+// ---------- helpers ----------
+function hue(str) { let h = 0; for (const c of str) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h) % 360; }
+const rtf = new Intl.RelativeTimeFormat('it', { numeric: 'auto' });
+function relTime(iso) {
+  const s = (new Date(iso) - Date.now()) / 1000;
+  if (!isFinite(s)) return '';
+  for (const [u, n] of [['year', 31536000], ['month', 2592000], ['week', 604800], ['day', 86400], ['hour', 3600], ['minute', 60]]) {
+    if (Math.abs(s) >= n) return rtf.format(Math.round(s / n), u);
+  }
+  return 'adesso';
+}
+function playtime(m) { return m < 60 ? `${m} min` : `${(m / 60).toLocaleString('it', { maximumFractionDigits: m < 600 ? 1 : 0 })} ore`; }
+const lastTs = (g) => Date.parse(g.stats?.lastPlayed) || 0;
+const clamp = (i, n) => Math.max(0, Math.min(n - 1, i));
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function bgUrl(u) { return `url("${u.replace(/\\/g, '/').replace(/"/g, '%22')}")`; }
+let toastT;
+function toast(msg) { sfx('error'); const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 4500); }
+
+// ---------- data ----------
+// Home: installed games (all owned ones only if the setting says so). Library: every owned game, filterable.
+const libPool = () => {
+  const hidden = st.settings.hiddenStores || [];
+  return st.games.filter((g) => !hidden.includes(g.source));
+};
+const pool = () => libPool().filter((g) => st.showAll || g.installed);
+const byId = (id) => st.games.find((g) => g.id === id);
+function setGames(games) {
+  st.games = Array.isArray(games) ? games : [];
+  renderHome();
+  if (st.stack.includes('library')) renderLibrary();
+}
+
+const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.8l2.5 5.2 5.7.7-4.2 3.9 1.1 5.6L12 16.4l-5.1 2.8 1.1-5.6-4.2-3.9 5.7-.7z" fill="currentColor"/></svg>';
+const isFav = (g) => (st.settings.favorites || []).includes(g.id);
+function card(g) {
+  const c = el('div', 'card' + (g.installed ? '' : ' off') + (st.playing?.id === g.id ? ' playing' : ''));
+  if (isFav(g)) { const s = el('span', 'star'); s.innerHTML = STAR; s.title = 'Preferito'; c.append(s); }
+  c.tabIndex = -1; c.setAttribute('role', 'option'); c.setAttribute('aria-label', g.title);
+  c.dataset.id = g.id;
+  const q = el('span', 'quick', '▶'); q.title = 'Gioca'; c.append(q);
+  c.style.setProperty('--h', hue(g.title));
+  c.append(el('div', 'fb', g.title));
+  // Cover first; without one, the backdrop or icon cropped, with the title over it; at the end the gradient.
+  const srcs = [g.images?.cover, g.images?.hero, g.images?.icon].filter(Boolean);
+  if (srcs.length) {
+    const img = el('img'); img.loading = 'lazy'; img.decoding = 'async'; img.alt = '';
+    let k = 0;
+    const set = () => { img.src = srcs[k]; c.classList.toggle('alt', k > 0); };
+    img.onerror = () => { if (++k < srcs.length) set(); else { img.remove(); c.classList.remove('alt'); } };
+    set();
+    c.append(img);
+  }
+  return c;
+}
+
+// ---------- home: recent games + library tile ----------
+function renderHome() {
+  const p = pool();
+  const run = (g) => (st.playing?.id === g.id ? 1 : 0); // the game still running comes first
+  st.home = [...p].sort((a, b) => run(b) - run(a) || lastTs(b) - lastTs(a) || a.title.localeCompare(b.title)).slice(0, Number(st.settings.homeCount) || 5);
+  const tile = el('button', 'card lib');
+  tile.tabIndex = -1; tile.dataset.lib = '1';
+  tile.append(el('span', 'lib-icon'), el('b', null, 'Libreria'), el('small', null, `${libPool().length} giochi`));
+  $('row').replaceChildren(...st.home.map(card), tile);
+  for (const g of st.home) { // backdrops and logos ready before focus
+    paletteOf(g);
+    for (const u of [g.images?.hero || g.images?.cover, g.images?.logo]) if (u) new Image().src = u;
+  }
+  [...$('row').children].forEach((c, i) => c.style.setProperty('--i', i));
+  $('empty').hidden = p.length > 0;
+  $('empty').textContent = 'Nessun gioco trovato… Installa giochi da Steam, Epic, EA, Ubisoft o Xbox, poi premi Aggiorna.';
+  const i = st.home.findIndex((g) => g.id === st.focusId);
+  homeFocus(i >= 0 ? i : Math.min(st.hIdx, st.home.length), true);
+}
+
+function homeFocus(i, instant) {
+  const items = $('row').children;
+  i = clamp(i, items.length);
+  if (!instant && i !== st.hIdx) sfx('move');
+  items[st.hIdx]?.classList.remove('focus');
+  st.hIdx = i;
+  items[i].classList.add('focus');
+  if (topView() === 'main') items[i].focus({ preventScroll: true });
+  rowScroll(items[i], instant);
+  const g = st.home[i];
+  if (g) { const moved = st.focusId !== g.id; st.focusId = g.id; if (moved || instant) showHero(g, moved); }
+  else if (st.focusId !== null || instant) { st.focusId = null; showLibHero(); }
+}
+
+// Rows longer than the screen slide so the focused card (and a bit of the next one) stays visible.
+// `translate` leaves `transform` free for the page transitions.
+let rowX = 0;
+function rowScroll(card, instant) {
+  const row = $('row'), pad = parseFloat(getComputedStyle(row).paddingLeft), vw = row.clientWidth;
+  const last = row.lastElementChild, peek = card.offsetWidth * 0.35, max = Math.max(0, last.offsetLeft + last.offsetWidth + pad - vw);
+  const left = card.offsetLeft - pad - (card.previousElementSibling ? peek : 0);
+  const right = card.offsetLeft + card.offsetWidth + pad + (card.nextElementSibling ? peek : 0) - vw;
+  rowX = Math.min(max, Math.max(0, Math.min(Math.max(rowX, right), left)));
+  if (instant) { row.style.transition = 'none'; requestAnimationFrame(() => { row.style.transition = ''; }); }
+  row.style.translate = `${-rowX}px 0`;
+}
+
+function showHero(g, animate) {
+  fillInfo(g, 'hero');
+  bump($('hero'), animate);
+  theme(g);
+  homeBg(st.settings.homeBg === false ? null : g.images?.hero || g.images?.cover);
+}
+function showLibHero() {
+  homeBg(null);
+  $('hero-title').dataset.want = ''; $('hero-title').textContent = 'Libreria';
+  const s = el('span', null, ' giochi'); s.prepend(el('b', null, String(libPool().length)));
+  $('hero-stats').replaceChildren(s);
+  bump($('hero'), true);
+}
+// Home backdrop: the focused game's art, cross-faded once loaded (no flash of an empty layer).
+let homeBgUrl;
+// Layers add up (plus-lighter, see #home-bg): an old layer fading out while the new one fades in, both
+// linear over the same time, always sum to one full image. No dip, and no trace of the previous game
+// left in the dark fade at the bottom. A layer still fading starts from where it is.
+const BG_FADE = 320;
+function fadeOut(layer) {
+  const from = Number(getComputedStyle(layer).opacity);
+  layer.getAnimations().forEach((a) => a.cancel());
+  layer.animate([{ opacity: from }, { opacity: 0 }], { duration: reduced ? 0 : BG_FADE * from, fill: 'forwards' }).finished.then(() => layer.remove(), () => {});
+}
+function homeBg(url) {
+  if (url === homeBgUrl) return;
+  homeBgUrl = url;
+  const box = $('home-bg');
+  if (!url) { [...box.children].forEach(fadeOut); return; }
+  const im = new Image();
+  im.onload = () => {
+    if (homeBgUrl !== url) return;
+    const old = [...box.children];
+    const layer = el('div', 'hbg');
+    layer.style.backgroundImage = bgUrl(url);
+    box.append(layer);
+    old.forEach(fadeOut);
+    layer.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduced ? 0 : BG_FADE, fill: 'both' })
+      .finished.then(() => { layer.getAnimations().forEach((a) => a.cancel()); }, () => {});
+  };
+  im.onerror = () => { if (homeBgUrl === url) [...box.children].forEach(fadeOut); };
+  im.src = url;
+}
+function bump(e, animate) {
+  if (animate && !reduced) e.animate([{ opacity: 0, transform: 'translateY(.5rem)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' });
+}
+
+// Title (logo image when present) and stats; shared by the hero and the game page.
+function fillInfo(g, p) {
+  const tEl = $(p + '-title');
+  tEl.dataset.want = g.id;
+  if (g.images?.logo) {
+    // Swapped in once decoded (preloaded for home games): no frame with an empty title while scrolling.
+    const im = el('img'); im.src = g.images.logo; im.alt = g.title;
+    im.decode().then(() => { if (tEl.dataset.want === g.id) tEl.replaceChildren(im); },
+      () => { if (tEl.dataset.want === g.id) tEl.textContent = g.title; });
+  } else tEl.textContent = g.title;
+  const s = g.stats || {}, stats = [];
+  const stat = (value, label) => { const d = el('span', null, ' ' + label); d.prepend(el('b', null, value)); stats.push(d); };
+  if (s.playtimeMinutes > 0) stat(playtime(s.playtimeMinutes), 'giocate');
+  if (s.lastPlayed && lastTs(g)) stat(relTime(s.lastPlayed), '');
+  const a = s.achievements;
+  if (a?.total > 0) stat(`${a.unlocked}/${a.total}`, 'obiettivi');
+  if (!g.installed) stats.push(el('span', null, 'Non installato'));
+  $(p + '-stats').replaceChildren(...stats);
+}
+
+// Theme from the game's artwork colors (computed in main, cached); title hash as fallback.
+// Palettes are fetched ahead for the games on screen, so scrolling recolors at once.
+const palettes = new Map();
+function paletteOf(g) {
+  if (!palettes.has(g.id)) {
+    const url = g.images?.cover || g.images?.hero || g.images?.icon;
+    palettes.set(g.id, (url ? L.palette(url).catch(() => null) : Promise.resolve(null))
+      .then((p) => p || { accent: `hsl(${hue(g.title)} 60% 62%)`, bg: `hsl(${hue(g.title)} 25% 8%)` }));
+  }
+  return palettes.get(g.id);
+}
+let themeWant = null;
+async function theme(g) {
+  if (st.settings.theme === 'fixed') return; // Settings > Aspetto > Tema: Fisso
+  themeWant = g.id;
+  const p = await paletteOf(g);
+  if (themeWant !== g.id) return;
+  body.style.setProperty('--accent', p.accent);
+  body.style.setProperty('--bg', p.bg);
+}
+
+// ---------- library: every game in a grid ----------
+// Filter chips: all, installed (when some owned games are not), favorites, then one per store present.
+const STORES = { steam: 'Steam', epic: 'Epic', xbox: 'Xbox', ea: 'EA', ubisoft: 'Ubisoft' };
+function filters() {
+  const f = [['all', 'Tutti']];
+  if (libPool().some((g) => !g.installed)) f.push(['installed', 'Installati']);
+  f.push(['fav', 'Preferiti']);
+  for (const [k, v] of Object.entries(STORES)) if (libPool().some((g) => g.source === k)) f.push([k, v]);
+  return f;
+}
+const FILTER = { all: () => true, fav: isFav, installed: (g) => g.installed };
+// Library order: [setting value, label, compare] (ties alphabetical).
+const ach = (g) => g.stats?.achievements || {};
+const SORTS = [
+  ['az', 'A–Z', null],
+  ['recent', 'Giocati di recente', (a, b) => lastTs(b) - lastTs(a)],
+  ['time', 'Più giocati', (a, b) => (b.stats?.playtimeMinutes || 0) - (a.stats?.playtimeMinutes || 0)],
+  ['ach', 'Più obiettivi', (a, b) => (ach(b).unlocked || 0) - (ach(a).unlocked || 0)],
+  ['done', 'Completamento', (a, b) => (ach(b).total ? ach(b).unlocked / ach(b).total : -1) - (ach(a).total ? ach(a).unlocked / ach(a).total : -1)],
+];
+function cycleSort(dir) {
+  const i = Math.max(0, SORTS.findIndex(([k]) => k === st.settings.sort));
+  sfx('tab');
+  save({ sort: SORTS[(i + dir + SORTS.length) % SORTS.length][0] });
+}
+$('lib-sort').onclick = () => cycleSort(1);
+function setFilter(id) {
+  st.filter = id;
+  localStorage.setItem('libFilter', id);
+  renderLibrary();
+}
+function renderLibrary() {
+  const q = st.query.toLowerCase();
+  const f = filters();
+  if (!f.some(([k]) => k === st.filter)) st.filter = 'all';
+  $('lib-chips').replaceChildren(...f.map(([k, v]) => {
+    const b = el('button', k === st.filter ? 'on' : '', v);
+    b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(k === st.filter));
+    b.onclick = () => { if (k !== st.filter) { sfx('tab'); setFilter(k); } };
+    return b;
+  }));
+  const keep = FILTER[st.filter] || ((g) => g.source === st.filter);
+  const order = SORTS.find(([k]) => k === st.settings.sort)?.[2];
+  $('lib-sort-label').textContent = (SORTS.find(([k]) => k === st.settings.sort) || SORTS[0])[1];
+  st.lib = libPool().filter((g) => keep(g) && (!q || g.title.toLowerCase().includes(q)));
+  if (order) st.lib.sort((a, b) => order(a, b) || a.title.localeCompare(b.title));
+  $('lib-count').textContent = st.lib.length === 1 ? '1 gioco' : `${st.lib.length} giochi`;
+  $('grid').replaceChildren(...st.lib.map(card));
+  st.lib.forEach(paletteOf);
+  $('lib-empty').hidden = st.lib.length > 0;
+  $('lib-empty').textContent = q ? `Nessun risultato per "${st.query}".` : st.filter === 'fav' ? 'Nessun preferito: aggiungili dalla pagina del gioco.' : 'Nessun gioco.';
+  const i = st.lib.findIndex((g) => g.id === st.focusId);
+  libFocus(i >= 0 ? i : 0, true);
+}
+function cols() {
+  const g = $('grid').children; let n = 0;
+  while (n < g.length && g[n].offsetTop === g[0].offsetTop) n++;
+  return Math.max(1, n);
+}
+function libFocus(i, instant) {
+  const items = $('grid').children;
+  if (!items.length) { $('lib-focus').textContent = ''; return; }
+  i = clamp(i, items.length);
+  if (!instant && i !== st.lIdx) sfx('move');
+  items[st.lIdx]?.classList.remove('focus');
+  st.lIdx = i;
+  const c = items[i], g = st.lib[i];
+  c.classList.add('focus');
+  if (topView() === 'library' && !st.searching) c.focus({ preventScroll: true });
+  c.scrollIntoView({ block: 'nearest', behavior: instant || reduced ? 'auto' : 'smooth' });
+  st.focusId = g.id;
+  $('lib-focus').textContent = g.title;
+  theme(g);
+}
+
+// ---------- view stack + transitions ----------
+// Home and game page share the same backdrop, so it stays still: the content of the view below slides away,
+// the game title glides from the home hero to the banner, and the page's own controls rise in.
+// Closing plays the same animations backwards, a bit faster.
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+function rise(page, delay = 220) {
+  return [...page.querySelectorAll('[data-rise]:not([hidden])')].map((e, i) => e.animate(
+    [{ opacity: 0, transform: 'translateY(1.5rem)' }, { opacity: 1, transform: 'none' }],
+    { duration: 420, delay: delay + i * 60, easing: E, fill: 'both' }));
+}
+// Translate+scale that puts element b where a is (bottom-left anchored, as #detail-title's transform-origin).
+function flipFrom(a, b) {
+  const s = a.height && b.height ? a.height / b.height : 1;
+  return `translate(${a.left - b.left}px, ${a.bottom - b.bottom}px) scale(${s})`;
+}
+const decoded = (url) => (url ? new Promise((r) => { const i = new Image(); i.onload = i.onerror = r; i.src = url; }).then(() => {}) : null);
+async function transition(page, under, opening) {
+  if (reduced) return () => {};
+  const toDetail = page.id === 'detail';
+  const heroT = $('hero-title'), detT = $('detail-title');
+  // Home -> game page: same backdrop in the same place, so the page goes in with a transparent background and
+  // only what differs moves. Not from the shrunken achievements banner.
+  const glide = toDetail && under.id === 'home' && !$('detail').classList.contains('in-ach');
+  // Wait for the art and logos before the first frame (the page is laid out but not painted meanwhile).
+  if (opening) page.style.visibility = 'hidden';
+  const bg = getComputedStyle($('detail-bg')).backgroundImage.match(/url\("?(.*?)"?\)/)?.[1];
+  await Promise.race([Promise.all([
+    toDetail && decoded(bg),
+    ...(glide ? [detT, heroT].map((t) => t.querySelector('img')?.decode().catch(() => {})) : []),
+  ]), wait(250)]);
+  const outgoing = under.id === 'home'
+    ? [...under.querySelectorAll(glide ? '.top, #hero-stats, .row-label, #row, #empty' : '.top, main > *')]
+    : [...under.querySelectorAll('[data-rise]')]; // library: header, filters, grid
+  const anims = [
+    ...outgoing.map((e, i) => e.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(2.5rem)' }],
+      { duration: 380, delay: i * 30, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'both' })),
+    ...rise(page, 260),
+  ];
+  if (glide) {
+    page.style.background = 'transparent'; // identical to home's: home shows through until its content is gone
+    // Same art in the same place twice: the two masked fades would add up and the dark fade at the bottom
+    // would go lighter until the end. Only the page's copy is shown meanwhile.
+    $('home-bg').style.visibility = 'hidden';
+    anims.push(detT.animate([{ transform: flipFrom(heroT.getBoundingClientRect(), detT.getBoundingClientRect()) }, { transform: 'none' }],
+      { duration: 650, easing: 'cubic-bezier(.6, 0, .2, 1)', fill: 'both' }));
+    anims.push(heroT.animate([{ opacity: 0 }, { opacity: 0 }], { duration: 650, fill: 'both' })); // the moving copy replaces it
+  } else {
+    anims.push(page.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320, easing: 'ease-out', fill: 'both' }));
+    if (toDetail) anims.push(detT.animate([{ opacity: 0, transform: 'translateY(1.5rem)' }, { opacity: 1, transform: 'none' }], { duration: 480, delay: 160, easing: E, fill: 'both' }));
+  }
+  // reverse() leaves the new rate pending, so reading playbackRate there gives the old one: set it explicitly.
+  // Mouse and keyboard get snappier transitions than the couch (controller) UI.
+  const rate = (opening ? 1 : 1.35) * (body.dataset.input === 'pad' ? 1 : 1.3);
+  for (const a of anims) { if (!opening) a.reverse(); a.updatePlaybackRate(opening ? rate : -rate); }
+  page.style.visibility = '';
+  // Timeout: animations stall while the window is hidden, and input must not stay blocked.
+  await Promise.race([Promise.all(anims.map((a) => a.finished.catch(() => {}))), wait(1500)]);
+  return () => { for (const a of anims) a.cancel(); page.style.background = ''; $('home-bg').style.visibility = ''; };
+}
+
+async function openView(view) {
+  if (st.busy) return;
+  const under = $(VIEW_EL[topView()]), page = $(VIEW_EL[view]);
+  st.stack.push(view);
+  sfx('ok');
+  page.hidden = false;
+  st.busy = true;
+  (await transition(page, under, true))();
+  st.busy = false;
+}
+
+async function back() {
+  if (st.busy || st.launching || st.stack.length < 2) return;
+  if (topView() === 'settings') return closeSettings();
+  sfx('back');
+  const view = st.stack.pop();
+  if (view === 'discord') L.discordHide(); // a native view: it can't take part in the animation
+  const page = $(VIEW_EL[view]), under = $(VIEW_EL[topView()]);
+  if (topView() === 'main') homeFocus(st.hIdx, true); else if (topView() === 'library') libFocus(st.lIdx, true);
+  st.busy = true;
+  const done = await transition(page, under, false);
+  page.hidden = true;
+  done();
+  st.busy = false;
+  if (view === 'library') closeSearch(true, true);
+}
+
+// ---------- library open ----------
+function openLibrary() {
+  st.query = ''; $('search').value = '';
+  $('library').hidden = false; // lay out before measuring columns / focus
+  renderLibrary();
+  $('grid-wrap').scrollTop = 0;
+  libFocus(Math.max(0, st.lib.findIndex((g) => g.id === st.focusId)), true);
+  openView('library');
+}
+
+// ---------- game page ----------
+const det = { sec: 'play', i: 0 };
+async function openDetail(g) {
+  if (!g || st.busy) return;
+  st.cur = g;
+  st.focusId = g.id;
+  fillInfo(g, 'detail');
+  theme(g);
+  const url = g.images?.hero || g.images?.cover;
+  $('detail-bg').style.backgroundImage = url ? bgUrl(url) : 'linear-gradient(160deg, color-mix(in srgb, var(--accent) 45%, var(--bg)), var(--bg))';
+  playLabel();
+  favLabel();
+  $('ach-count').textContent = '';
+  $('ach-list').replaceChildren(el('p', 'ach-empty', 'Caricamento obiettivi…'));
+  showSection('play', true);
+  const shown = openView('detail');
+  let list = [];
+  try { list = (await L.gameDetails(g.id))?.achievements || []; } catch { /* shown as none */ }
+  if (st.cur?.id === g.id) drawAchievements(list);
+  await shown;
+  if (topView() === 'detail' && det.sec === 'play') $('detail-play').focus({ preventScroll: true });
+}
+function drawAchievements(list) {
+  // Unlocked first (newest first), then locked in game order.
+  list = [...list.filter((a) => a.unlocked).sort((a, b) => (b.unlockedAt || '').localeCompare(a.unlockedAt || '')), ...list.filter((a) => !a.unlocked)];
+  $('ach-count').textContent = list.length ? `${list.filter((a) => a.unlocked).length}/${list.length}` : '';
+  if (!list.length) { $('ach-list').replaceChildren(el('p', 'ach-empty', 'Nessun obiettivo disponibile per questo gioco.')); return; }
+  $('ach-list').replaceChildren(...list.map((a, i) => {
+    const r = el('div', 'ach' + (a.unlocked ? '' : ' locked') + (a.hidden && !a.unlocked ? ' secret' : ''));
+    r.tabIndex = -1;
+    if (a.icon) { const im = el('img'); im.loading = 'lazy'; im.alt = ''; im.src = a.icon; im.onerror = () => im.replaceWith(el('div', 'ico')); r.append(im); } else r.append(el('div', 'ico'));
+    const t = el('div'); t.append(el('b', null, a.name));
+    t.append(el('p', null, a.description || (a.hidden ? 'Obiettivo segreto' : '')));
+    if (a.unlockedAt) t.append(el('small', null, `Sbloccato ${new Date(a.unlockedAt).toLocaleDateString('it', { day: 'numeric', month: 'long', year: 'numeric' })}`));
+    r.append(t);
+    r.onmouseenter = () => body.dataset.input === 'mouse' && setAchFocus(i);
+    return r;
+  }));
+  if (det.sec === 'ach') setAchFocus(0);
+}
+// Sections of the game page, switched with LB/RB (Tab on keyboard).
+function showSection(sec, quiet) {
+  det.sec = sec;
+  $('detail').classList.toggle('in-ach', sec === 'ach');
+  for (const b of $('detail-tabs').querySelectorAll('button')) b.classList.toggle('on', b.dataset.sec === sec);
+  $('sec-play').hidden = sec !== 'play';
+  $('sec-ach').hidden = sec !== 'ach';
+  for (const x of [$('sec-play'), $('sec-ach')]) x.classList.toggle('enter', !quiet); // page open animates them itself
+  if (sec === 'play') { $('detail-play').classList.add('focus'); if (!quiet) $('detail-play').focus({ preventScroll: true }); }
+  else { $('sec-ach').scrollTop = 0; setAchFocus(0); }
+}
+function setAchFocus(i) {
+  const items = $('ach-list').querySelectorAll('.ach');
+  if (!items.length) return;
+  i = clamp(i, items.length);
+  if (i !== det.i && det.sec === 'ach') sfx('move');
+  det.i = i;
+  items.forEach((x, k) => x.classList.toggle('focus', k === det.i));
+  items[det.i].focus({ preventScroll: true });
+  items[det.i].scrollIntoView({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' });
+}
+$('detail-play').onclick = () => launch();
+for (const b of $('detail-tabs').querySelectorAll('button')) b.onclick = () => { if (det.sec !== b.dataset.sec) sfx('tab'); showSection(b.dataset.sec); };
+for (const b of document.querySelectorAll('.page .back')) b.onclick = () => back();
+$('launch-cancel').onclick = () => cancelLaunch();
+
+function favLabel() {
+  const g = st.cur, on = !!g && isFav(g);
+  $('detail-fav').setAttribute('aria-pressed', String(on));
+  $('detail-fav').querySelector('span').textContent = on ? 'Nei preferiti' : 'Aggiungi ai preferiti';
+}
+async function toggleFav() {
+  const g = st.cur;
+  if (!g) return;
+  const favs = new Set(st.settings.favorites || []);
+  if (favs.has(g.id)) favs.delete(g.id); else favs.add(g.id);
+  st.settings.favorites = [...favs];
+  sfx(favs.has(g.id) ? 'ok' : 'back');
+  favLabel();
+  $('detail-fav').classList.add('pop'); setTimeout(() => $('detail-fav').classList.remove('pop'), 250);
+  try { st.settings = await L.setSettings({ favorites: st.settings.favorites }); } catch { toast('Impossibile salvare i preferiti'); }
+  setGames(st.games); // stars on the cards
+}
+$('detail-fav').onclick = () => toggleFav();
+function playLabel() {
+  const g = st.cur;
+  if (g) $('detail-play').textContent = st.playing?.id === g.id ? '▶ Riprendi' : g.installed ? '▶ Gioca' : '▶ Installa / Gioca';
+}
+
+// Yes/no dialog (keyboard, mouse, controller). Resolves true for the second button; with fields
+// ([{ label, secret }]) it resolves their values instead (false when cancelled).
+function ask(title, text, yes, fields) {
+  $('ask-title').textContent = title;
+  $('ask-text').textContent = text;
+  $('ask-fields').replaceChildren(...(fields || []).map((f) => {
+    const l = el('label', null, f.label), i = document.createElement('input');
+    i.type = f.secret ? 'password' : 'text'; i.spellcheck = false; i.autocomplete = 'off';
+    l.append(i); return l;
+  }));
+  $('ask-yes').textContent = yes;
+  $('ask').hidden = false;
+  sfx('ok');
+  return new Promise((resolve) => { st.ask = { resolve, i: 0 }; askFocus(0); $('ask-fields').querySelector('input')?.focus(); });
+}
+function askFocus(i) {
+  const b = [$('ask-no'), $('ask-yes')];
+  if (i !== st.ask.i) sfx('move');
+  st.ask.i = i;
+  b.forEach((x, k) => x.classList.toggle('focus', k === i));
+  b[i].focus({ preventScroll: true });
+}
+function answer(yes) {
+  const a = st.ask;
+  if (!a) return;
+  st.ask = null;
+  $('ask').hidden = true;
+  if (!yes) sfx('back');
+  const inputs = [...$('ask-fields').querySelectorAll('input')];
+  a.resolve(yes && inputs.length ? inputs.map((i) => i.value) : yes);
+}
+$('ask-no').onclick = () => answer(false);
+$('ask-yes').onclick = () => answer(true);
+$('ask').onclick = (e) => { if (e.target === $('ask')) answer(false); };
+
+// A game left running (muted) while browsing: first in the recent row, with an animated border.
+function nowPlaying(p) {
+  if ((st.playing?.id || null) === (p?.id || null)) return playLabel();
+  st.playing = p;
+  if (p) st.focusId = p.id;
+  setGames(st.games);
+  playLabel();
+}
+
+// ---------- actions ----------
+// Launch: "starting" screen until the game is detected, then a black screen while it runs;
+// when it closes, back to its page. Untracked launches just show the starting screen briefly.
+async function launch() {
+  const g = st.cur;
+  if (!g || st.launching || st.ask) return;
+  // Only one game at a time: check (live) what is running first.
+  const cur = await L.runningGame?.();
+  if (cur?.id === g.id) { sfx('ok'); return L.resumeGame(); }
+  if (cur) {
+    const yes = await ask(`Chiudere ${cur.title}?`, `${cur.title} è ancora aperto. Per avviare ${g.title} va chiuso: i progressi non salvati andranno persi.`, 'Chiudi e avvia');
+    if (!yes || st.launching) return;
+    st.launching = g.id;
+    $('launch-what').textContent = 'Chiusura in corso…';
+    $('launch-title').textContent = cur.title;
+    $('launching').hidden = false;
+    await L.closeGame();
+  }
+  st.launching = g.id;
+  sfx('launch');
+  $('launch-what').textContent = 'Avvio in corso…';
+  $('launch-title').textContent = g.title;
+  $('launching').hidden = false;
+  let tracked = false;
+  try {
+    tracked = await L.launchGame(g.id);
+  } catch (e) {
+    endLaunch();
+    toast(`Impossibile avviare ${g.title}: ${String(e?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')}`);
+    return;
+  }
+  if (!tracked) setTimeout(() => { if (st.launching === g.id && !body.classList.contains('ingame')) endLaunch(); }, 2500);
+}
+function endLaunch() {
+  $('launching').hidden = true;
+  body.classList.remove('ingame');
+  st.launching = false;
+}
+function cancelLaunch() {
+  if (body.classList.contains('ingame')) return; // the game is running: the black screen stays until it closes
+  L.cancelLaunch?.();
+  sfx('back');
+  endLaunch();
+}
+L.onGameState?.(({ id, state }) => {
+  const g = st.games.find((x) => x.id === id);
+  if (state === 'away') { // overlay "Libreria": the launcher is back in front, the game keeps running muted
+    endLaunch();
+    nowPlaying({ id, title: g?.title || '' });
+    return;
+  }
+  if (state === 'stuck') { toast(`${g?.title || 'Il gioco'} non si lascia chiudere: chiudilo dal gioco.`); return; }
+  if (state === 'closed') { nowPlaying(null); toast(`${g?.title || 'Il gioco'} è stato chiuso.`); return; }
+  if (state === 'running' && st.playing?.id === id) { nowPlaying(null); st.launching = id; } // resumed
+  if (id !== st.launching) return;
+  if (state === 'running') { $('launching').hidden = true; body.classList.add('ingame'); }
+  else if (state === 'exited') {
+    nowPlaying(null);
+    endLaunch();
+    showSection('play');
+    $('detail').animate([{ opacity: 0, transform: 'scale(1.02)' }, { opacity: 1, transform: 'none' }], { duration: reduced ? 0 : 500, easing: E });
+  } else if (state === 'failed') { endLaunch(); toast('Il gioco non risulta avviato.'); }
+});
+
+let refreshing = false;
+async function refresh() {
+  if (refreshing) return;
+  refreshing = true; $('status').textContent = 'Aggiornamento librerie…';
+  try { setGames(await L.refreshGames()); } catch (e) { toast('Aggiornamento non riuscito'); $('status').textContent = ''; }
+  refreshing = false;
+}
+function stamp() { $('status').textContent = `Aggiornato alle ${new Date().toLocaleTimeString('it', { hour: '2-digit', minute: '2-digit' })}`; }
+
+// Search lives in the library header.
+function openSearch(initial) {
+  const s = $('search');
+  s.hidden = false; st.searching = true;
+  if (initial != null) s.value = initial;
+  s.focus();
+  s.oninput();
+}
+function closeSearch(clear, silent) {
+  const s = $('search');
+  if (clear && st.query) { s.value = ''; st.query = ''; if (!silent) renderLibrary(); }
+  s.hidden = !st.query; st.searching = false;
+  s.blur();
+  if (!silent) $('grid').children[st.lIdx]?.focus({ preventScroll: true });
+}
+$('search').oninput = () => { st.query = $('search').value.trim(); renderLibrary(); };
+$('search').onfocus = () => { st.searching = true; };
+$('search').addEventListener('blur', () => { st.searching = false; });
+
+// ---------- settings ----------
+// Full settings window: categories on the left, rows on the right.
+// Rows: toggle (on/off), choice (‹ value ›), color (theme swatches), action (button), info (text).
+// Controller: LB/RB or left/right between panes, up/down rows, A toggles/cycles, B closes.
+let appInfo = { themes: {} };
+L.appInfo?.().then((i) => { appInfo = i; applySettings(); }).catch(() => {});
+const SICON = {
+  general: '<path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM19.4 13.5l1.6 1.2-1.8 3.1-1.9-.7a7.6 7.6 0 0 1-2 1.2l-.3 2H11l-.3-2a7.6 7.6 0 0 1-2-1.2l-1.9.7L5 14.7l1.6-1.2a7.7 7.7 0 0 1 0-2.4L5 9.9l1.8-3.1 1.9.7a7.6 7.6 0 0 1 2-1.2l.3-2H13l.3 2a7.6 7.6 0 0 1 2 1.2l1.9-.7 1.8 3.1-1.6 1.2a7.7 7.7 0 0 1 0 2.4z"/>',
+  look: '<path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.3 0 1.8-.9 1.4-1.9-.5-1.2.2-2.3 1.5-2.3h1.6a4 4 0 0 0 4-4c0-4.9-3.8-8.8-8.5-8.8z"/><circle cx="7.8" cy="11" r="1.2"/><circle cx="10.5" cy="7.4" r="1.2"/><circle cx="15" cy="7.8" r="1.2"/>',
+  library: '<path d="M4 4.5h6.5v6.5H4zM13.5 4.5H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z"/>',
+  ingame: '<path d="M7 8.5h10a4 4 0 0 1 3.9 4.8l-.8 3.6a2 2 0 0 1-3.5.8L14.9 16H9.1l-1.7 1.7a2 2 0 0 1-3.5-.8l-.8-3.6A4 4 0 0 1 7 8.5zM8 11v3M6.5 12.5h3"/><circle cx="15.5" cy="12" r=".6"/><circle cx="17" cy="13.6" r=".6"/>',
+  sound: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
+  account: '<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c.8-3.6 3.8-5.5 7.5-5.5s6.7 1.9 7.5 5.5"/>',
+  info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8v.4"/>',
+};
+const REFRESH_STEPS = [5, 10, 15, 30, 60];
+const MEDAL_KEYS = ['', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12', 'Alt+F8', 'Alt+F9', 'Alt+F10', 'Ctrl+F8', 'Ctrl+F9'];
+const mins = (m) => (m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} ${m === 60 ? 'ora' : 'ore'}`);
+const sset = { cat: 0, row: 0, pane: 'rows' };
+
+function settingCats() {
+  const s = st.settings;
+  const toggle = (label, desc, key) => ({ type: 'toggle', label, desc, on: !!s[key], set: (v) => save({ [key]: v }) });
+  const choice = (label, desc, key, options) => ({ type: 'choice', label, desc, value: s[key], options, set: (v) => save({ [key]: v }) });
+  const local = (key, def) => localStorage.getItem(key) ?? def;
+  const stores = Object.entries(STORES).filter(([k]) => st.games.some((g) => g.source === k));
+  return [
+    { id: 'general', label: 'Generale', rows: () => [
+      toggle('Avvio con Windows', 'Apri il launcher all’accensione del PC.', 'autostart'),
+      toggle('Schermo intero', 'Occupa tutto lo schermo, come una console.', 'fullscreen'),
+      choice('Aggiorna le librerie', 'Ogni quanto cercare giochi installati o rimossi.', 'refreshMinutes', REFRESH_STEPS.map((m) => [m, `ogni ${m} min`])),
+      { type: 'action', label: 'Aggiorna ora', desc: 'Rileggi subito Steam, Epic, Xbox, EA e Ubisoft.', btn: 'Aggiorna', run: () => { closeSettings(); refresh(); } },
+      { type: 'action', label: 'Esci dal launcher', btn: 'Esci', danger: true, run: () => L.quit() },
+    ] },
+    { id: 'look', label: 'Aspetto', rows: () => [
+      choice('Tema', 'I colori seguono il gioco selezionato, oppure restano sempre gli stessi.', 'theme', [['game', 'Colori del gioco'], ['fixed', 'Fisso']]),
+      ...(s.theme === 'fixed' ? [{ type: 'color', label: 'Colore del tema', value: s.accent, options: Object.entries(appInfo.themes || {}), set: (v) => save({ accent: v }) }] : []),
+      toggle('Sfondo del gioco in home', 'Mostra l’immagine del gioco selezionato dietro alla home.', 'homeBg'),
+      choice('Animazioni', 'Ridotte: passaggi istantanei, meno movimento.', 'motion', [['full', 'Complete'], ['reduced', 'Ridotte']]),
+      choice('Dimensione interfaccia', 'Più grande per giocare dal divano.', 'uiScale', [[90, '90%'], [100, '100%'], [110, '110%'], [125, '125%'], [150, '150%']]),
+    ] },
+    { id: 'library', label: 'Libreria', rows: () => [
+      choice('Giochi in home', 'Quanti giochi recenti mostrare nella prima riga.', 'homeCount', [[5, '5'], [8, '8'], [10, '10'], [15, '15']]),
+      choice('Ordine della libreria', 'Si cambia anche dalla libreria con LT/RT.', 'sort', SORTS.map(([k, v]) => [k, v])),
+      toggle('Giochi non installati nella home', 'In Libreria ci sono sempre (filtro Installati). Per ora solo Steam.', 'showAll'),
+      ...stores.map(([k, v]) => ({ type: 'toggle', label: `Giochi ${v}`, desc: `Mostra i giochi di ${v} nel launcher.`, on: !(s.hiddenStores || []).includes(k),
+        set: (on) => save({ hiddenStores: on ? (s.hiddenStores || []).filter((x) => x !== k) : [...(s.hiddenStores || []), k] }) })),
+    ] },
+    { id: 'ingame', label: 'In gioco', rows: () => [
+      { type: 'info', label: 'Menu in gioco', desc: 'Apre l’overlay sopra al gioco.', value: 'Alt+Maiusc+G · tasto Xbox' },
+      { type: 'action', label: 'Anteprima menu in gioco', desc: 'Apre l’overlay con il gioco selezionato, senza avviarlo.', btn: 'Prova', run: () => L.previewOverlay(byId(st.focusId)?.id || st.home[0]?.id) },
+      { type: 'action', label: 'Anteprima notifica obiettivo', desc: 'Mostra un obiettivo sbloccato con i colori del gioco selezionato.', btn: 'Prova', run: () => L.previewNotify(byId(st.focusId)?.id || st.home[0]?.id) },
+      { type: 'action', label: 'Anteprima notifica Discord', desc: 'Mostra un messaggio di Discord di prova.', btn: 'Prova', run: () => L.previewDiscord() },
+      { type: 'action', label: 'Prova notifica dentro al gioco', desc: 'Avvia il gioco (es. Red Dead Redemption 2), torna qui, premi Prova e rientra nel gioco: dopo 10 secondi arriva un obiettivo di prova sopra al gioco.', btn: 'Prova tra 10 s', run: () => L.previewNotify(st.playing?.id || byId(st.focusId)?.id, 10000) },
+      toggle('Notifiche obiettivi', 'Mostra un avviso con i colori del gioco quando sblocchi un obiettivo.', 'notifyAch'),
+      toggle('Promemoria pausa', 'Ti ricorda da quanto stai giocando.', 'remind'),
+      ...(s.remind ? [
+        choice('Primo promemoria', null, 'remindFirst', [60, 90, 120, 180, 240].map((m) => [m, `dopo ${mins(m)}`])),
+        choice('Poi ripeti', null, 'remindEvery', [30, 60, 90, 120].map((m) => [m, `ogni ${mins(m)}`])),
+      ] : []),
+      toggle('Metti in pausa il gioco in libreria', 'Quando torni alla libreria dall’overlay il gioco si ferma (la storia non va avanti) fino a quando riprendi. Non vale per i giochi con anti-cheat.', 'freezeAway'),
+      toggle('Silenzia il gioco in libreria', 'Quando torni alla libreria dall’overlay, l’audio del gioco si ferma fino a quando riprendi.', 'muteAway'),
+      choice('Medal: tasto clip', 'Lo stesso tasto impostato in Medal.', 'medalClipKey', MEDAL_KEYS.map((k) => [k, k || 'Nessuno'])),
+      choice('Medal: tasto screenshot', 'Lo stesso tasto impostato in Medal.', 'medalShotKey', MEDAL_KEYS.map((k) => [k, k || 'Nessuno'])),
+    ] },
+    { id: 'sound', label: 'Suoni', rows: () => [
+      { type: 'toggle', label: 'Suoni dell’interfaccia', desc: 'Avvio, movimento, conferma, notifiche.', on: local('sounds', '1') !== '0', set: (v) => { localStorage.setItem('sounds', v ? '1' : '0'); sfx('ok'); drawSettings(); } },
+      { type: 'choice', label: 'Volume suoni', value: Number(local('soundVolume', 100)), options: [25, 50, 75, 100].map((v) => [v, `${v}%`]),
+        set: (v) => { localStorage.setItem('soundVolume', String(v)); sfx('ok'); drawSettings(); } },
+    ] },
+    { id: 'account', label: 'Account', rows: () => [
+      st.epic
+        ? { type: 'action', label: 'Epic Games', desc: `Collegato come ${st.epic.displayName}. Serve per gli obiettivi Epic.`, btn: 'Esci', danger: true, run: async () => { await L.epicLogout(); st.epic = null; toast('Account Epic scollegato.'); drawSettings(); } }
+        : { type: 'action', label: 'Epic Games', desc: 'Accedi per vedere i tuoi obiettivi Epic (la password la scrivi sulla pagina di Epic).', btn: 'Accedi', run: epicLogin },
+      st.discord?.linked
+        ? { type: 'action', label: 'Discord', desc: 'Collegato. Chat, server e chiamate dal pulsante Discord nella home e dall’overlay in gioco.', btn: 'Esci', danger: true,
+          run: async () => { await L.discordLogout(); toast('Account Discord scollegato.'); drawSettings(); } }
+        : { type: 'action', label: 'Discord', desc: 'Accedi con il tuo account sulla pagina ufficiale di Discord (email e password le scrivi lì, oppure inquadri il QR con l’app).', btn: 'Collega',
+          run: () => { closeSettings(); setTimeout(openDiscord, 50); } },
+      toggle('Notifiche di Discord', 'Messaggi non letti come pop-up, anche sopra al gioco.', 'discordNotify'),
+      discordRpcRow(),
+      { type: 'info', label: 'Steam, Xbox, EA, Ubisoft', desc: 'Letti dal PC, nessun accesso richiesto.', value: 'Automatico' },
+    ] },
+    { id: 'info', label: 'Informazioni', rows: () => [
+      { type: 'info', label: 'Arcova', value: appInfo.version ? `versione ${appInfo.version}` : '' },
+      { type: 'info', label: 'Giochi trovati', value: String(st.games.length) },
+      { type: 'action', label: 'Cartella dei dati', desc: appInfo.dataDir, btn: 'Apri', run: () => L.openDataFolder() },
+    ] },
+  ];
+}
+// Detailed Discord notifications: needs the user's own Discord application (client id + secret).
+function discordRpcRow() {
+  const r = st.discord?.rpc || {};
+  const STATE = { on: `Attive${r.user ? ` per ${r.user}` : ''}: vedi chi scrive e cosa.`, waiting: 'In attesa: apri l’app Discord sul PC (non basta quella nel launcher).',
+    authorizing: 'Conferma la richiesta nella finestra dell’app Discord.', error: `Errore: ${r.error}. Ricontrolla Client ID e Secret.` };
+  if (!r.configured) return { type: 'action', label: 'Notifiche dettagliate', desc: 'Mostra chi ti scrive e il testo del messaggio. Serve l’app Discord sul PC e una tua applicazione Discord (5 minuti, una volta sola).', btn: 'Configura', run: discordRpcSetup };
+  return { type: 'action', label: 'Notifiche dettagliate', desc: STATE[r.state] || 'Connessione…', btn: 'Rimuovi', danger: true, run: async () => { await L.discordRpcReset(); toast('Notifiche dettagliate rimosse.'); } };
+}
+async function discordRpcSetup() {
+  const guide = [
+    '1. Apri discord.com/developers/applications (si apre nel browser) e accedi.',
+    '2. “New Application”, un nome qualsiasi (es. Arcova), accetta e crea.',
+    '3. Menu OAuth2: copia il Client ID; “Reset Secret” e copia il Client Secret.',
+    '4. Sempre in OAuth2, “Add Redirect”: scrivi http://localhost e salva.',
+    '5. Incolla qui sotto. Poi l’app Discord ti chiederà di autorizzare: accetta.',
+  ].join('\n');
+  L.discordDevPortal();
+  const v = await ask('Notifiche dettagliate di Discord', guide, 'Collega', [{ label: 'Client ID' }, { label: 'Client Secret', secret: true }]);
+  if (!v) return;
+  const err = await L.discordRpcSetup({ clientId: v[0], clientSecret: v[1] });
+  if (err) { toast(err); return; }
+  toast('Ora conferma nella finestra dell’app Discord.');
+}
+
+async function epicLogin() {
+  try {
+    const r = await L.epicLogin();
+    if (r) { st.epic = r; toast(`Collegato come ${r.displayName}: ora vedi gli obiettivi Epic.`); }
+  } catch (e) { toast(`Accesso a Epic non riuscito: ${String(e?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')}`); }
+  drawSettings();
+}
+// Applied at once (quick repeated presses build on each other), then saved.
+async function save(patch) {
+  st.settings = { ...st.settings, ...patch };
+  applySettings();
+  drawSettings();
+  try { await L.setSettings(patch); } catch { toast('Impossibile salvare le impostazioni'); }
+}
+
+// Settings that change the look/behavior of the launcher itself.
+function applySettings() {
+  const s = st.settings;
+  st.showAll = !!s.showAll;
+  document.documentElement.style.fontSize = `calc(clamp(14px, 1.2vw, 26px) * ${(Number(s.uiScale) || 100) / 100})`;
+  reduced = sysReduced || s.motion === 'reduced';
+  body.classList.toggle('calm', reduced);
+  const fixed = s.theme === 'fixed' && appInfo.themes?.[s.accent];
+  if (fixed) { body.style.setProperty('--accent', fixed.accent); body.style.setProperty('--bg', fixed.bg); }
+  else { const g = st.cur && topView() === 'detail' ? st.cur : byId(st.focusId); if (g) theme(g); }
+  setGames(st.games);
+  if (topView() === 'main') homeFocus(st.hIdx, true);
+}
+
+function drawSettings() {
+  const cats = settingCats();
+  sset.cat = clamp(sset.cat, cats.length);
+  const cat = cats[sset.cat];
+  $('set-cats').replaceChildren(...cats.map((c, i) => {
+    const b = el('button', 'scat' + (i === sset.cat ? ' on' : ''));
+    b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(i === sset.cat)); b.tabIndex = -1;
+    b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${SICON[c.id]}</svg>`;
+    b.append(el('span', null, c.label));
+    b.onclick = () => { if (i !== sset.cat) sfx('tab'); sset.cat = i; sset.row = 0; sset.pane = 'rows'; drawSettings(); };
+    return b;
+  }));
+  $('set-title').querySelector('span').textContent = cat.label;
+  const rows = cat.rows();
+  sset.row = clamp(sset.row, rows.length);
+  st.rows = rows;
+  $('set-rows').replaceChildren(...rows.map((r, i) => {
+    const b = el('div', 'srow' + (r.type === 'info' ? ' static' : ''));
+    b.tabIndex = -1;
+    const t = el('div', 'stext');
+    t.append(el('b', null, r.label));
+    if (r.desc) t.append(el('small', null, r.desc));
+    b.append(t, control(r));
+    b.onclick = (e) => { sset.row = i; sset.pane = 'rows'; const d = e.target.closest('[data-d]')?.dataset.d; const sw = e.target.closest('[data-v]')?.dataset.v; if (sw != null && r.type === 'color') { sfx('tab'); r.set(sw); } else rowAct(r, d ? Number(d) : undefined); };
+    b.onmouseenter = () => { if (body.dataset.input === 'mouse') { sset.row = i; sset.pane = 'rows'; markSettings(); } };
+    return b;
+  }));
+  markSettings();
+}
+function control(r) {
+  if (r.type === 'toggle') { const c = el('span', 'switch' + (r.on ? ' on' : '')); c.setAttribute('role', 'switch'); c.setAttribute('aria-checked', String(r.on)); return c; }
+  if (r.type === 'choice') {
+    const c = el('span', 'choice');
+    const cur = r.options.find(([v]) => v === r.value) || r.options[0];
+    c.append(el('span', 'arr', '‹'), el('b', null, cur[1]), el('span', 'arr', '›'));
+    c.firstChild.dataset.d = '-1'; c.lastChild.dataset.d = '1';
+    return c;
+  }
+  if (r.type === 'color') {
+    const c = el('span', 'swatches');
+    for (const [k, t] of r.options) { const sw = el('span', 'sw' + (k === r.value ? ' on' : '')); sw.dataset.v = k; sw.title = t.label; sw.style.background = `linear-gradient(135deg, ${t.accent} 55%, ${t.bg} 55%)`; c.append(sw); }
+    return c;
+  }
+  if (r.type === 'action') return el('span', 'sbtn' + (r.danger ? ' danger' : ''), r.btn);
+  return el('span', 'sval', r.value || '');
+}
+// ok (dir undefined) or left/right (dir -1/1) on a row.
+function rowAct(r, dir) {
+  if (!r) return;
+  if (r.type === 'toggle') { sfx('tab'); r.set(dir == null ? !r.on : dir > 0); }
+  else if (r.type === 'choice' || r.type === 'color') {
+    const keys = r.type === 'color' ? r.options.map(([k]) => k) : r.options.map(([v]) => v);
+    const i = keys.indexOf(r.value);
+    sfx('tab');
+    r.set(keys[(Math.max(0, i) + (dir ?? 1) + keys.length) % keys.length]);
+  } else if (r.type === 'action' && dir == null) { sfx('ok'); r.run(); }
+}
+function markSettings() {
+  const rows = $('set-rows').children, cats = $('set-cats').children;
+  [...rows].forEach((x, k) => x.classList.toggle('focus', sset.pane === 'rows' && k === sset.row));
+  [...cats].forEach((x, k) => x.classList.toggle('focus', sset.pane === 'cats' && k === sset.cat));
+  const f = sset.pane === 'rows' ? rows[sset.row] : cats[sset.cat];
+  f?.focus({ preventScroll: true });
+  if (sset.pane === 'rows') f?.scrollIntoView({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' });
+}
+function settingsAct(a) {
+  const n = st.rows.length, cats = $('set-cats').children.length;
+  if (a === 'back' || a === 'settings') return closeSettings();
+  if (a === 'prevTab' || a === 'nextTab') { sfx('tab'); sset.cat = (sset.cat + (a === 'prevTab' ? -1 : 1) + cats) % cats; sset.row = 0; drawSettings(); return; }
+  if (sset.pane === 'cats') {
+    if (a === 'up' || a === 'down') { const c = clamp(sset.cat + (a === 'up' ? -1 : 1), cats); if (c !== sset.cat) { sfx('move'); sset.cat = c; sset.row = 0; drawSettings(); } }
+    else if (a === 'right' || a === 'ok') { sset.pane = 'rows'; sfx('move'); markSettings(); }
+    return;
+  }
+  const r = st.rows[sset.row];
+  if (a === 'up' || a === 'down') { const i = clamp(sset.row + (a === 'up' ? -1 : 1), n); if (i !== sset.row) { sfx('move'); sset.row = i; markSettings(); } }
+  else if (a === 'left' && (!r || r.type === 'action' || r.type === 'info')) { sset.pane = 'cats'; sfx('move'); markSettings(); }
+  else if (a === 'left' || a === 'right') rowAct(r, a === 'left' ? -1 : 1);
+  else if (a === 'ok') rowAct(r);
+}
+async function openSettings() {
+  if (topView() === 'settings' || st.busy) return;
+  if (st.searching) closeSearch(false);
+  sfx('ok');
+  st.stack.push('settings'); sset.row = 0; sset.pane = 'rows'; $('settings').hidden = false;
+  drawSettings();
+  try { st.settings = await L.getSettings(); st.epic = await L.epicStatus?.(); drawSettings(); } catch { /* keep defaults shown */ }
+}
+function closeSettings() {
+  sfx('back');
+  $('settings').hidden = true; st.stack.pop();
+  if (topView() === 'main') homeFocus(st.hIdx); else if (topView() === 'library') libFocus(st.lIdx); else showSection(det.sec);
+}
+$('settings-btn').onclick = openSettings;
+$('set-close').onclick = closeSettings;
+for (const b of document.querySelectorAll('#winctl button')) b.onclick = () => L.win?.(b.dataset.w);
+$('settings').onclick = (e) => { if (e.target === $('settings')) closeSettings(); };
+
+// ---------- input dispatch ----------
+function act(a) {
+  if (st.intro) return;
+  if (saverWake()) return; // the input that ends the screensaver does nothing else
+  if (st.ask) {
+    if (a === 'left' || a === 'right') askFocus(a === 'left' ? 0 : 1);
+    else if (a === 'ok') answer(st.ask.i === 1);
+    else if (a === 'back') answer(false);
+    return;
+  }
+  if (st.launching) { if (a === 'back') cancelLaunch(); return; }
+  if (st.busy) return;
+  const v = topView();
+  if (v === 'settings') return settingsAct(a);
+  if (v === 'discord') { if (a === 'back' || a === 'discord') back(); return; } // Discord has the keyboard; this is the pad
+  if (a === 'discord') return openDiscord();
+  if (a === 'settings') return openSettings();
+  if (a === 'refresh') return refresh();
+  if (v === 'detail') {
+    const c = 2; // matches #ach-list grid columns
+    if (a === 'prevTab' || a === 'nextTab') { sfx('tab'); showSection(det.sec === 'play' ? 'ach' : 'play'); }
+    else if (a === 'back') back();
+    else if (a === 'search') toggleFav(); // Y / triangle
+    else if (det.sec === 'play') { if (a === 'ok') launch(); }
+    else if (a === 'up' || a === 'down') setAchFocus(det.i + (a === 'up' ? -c : c));
+    else if (a === 'left' || a === 'right') setAchFocus(det.i + (a === 'left' ? -1 : 1));
+    return;
+  }
+  if (v === 'library') {
+    if (st.searching) {
+      if (a === 'back') closeSearch(true); else if (a === 'down' || a === 'ok') closeSearch(false);
+      return;
+    }
+    const c = cols();
+    if (a === 'sortPrev' || a === 'sortNext') { cycleSort(a === 'sortPrev' ? -1 : 1); return; }
+    if (a === 'prevTab' || a === 'nextTab') {
+      const f = filters().map(([k]) => k), i = f.indexOf(st.filter);
+      sfx('tab');
+      setFilter(f[(i + (a === 'prevTab' ? -1 : 1) + f.length) % f.length]);
+      return;
+    }
+    if (a === 'left' || a === 'right') libFocus(st.lIdx + (a === 'left' ? -1 : 1));
+    else if (a === 'up' || a === 'down') libFocus(st.lIdx + (a === 'up' ? -c : c));
+    else if (a === 'ok') openDetail(st.lib[st.lIdx]);
+    else if (a === 'search') openSearch();
+    else if (a === 'back') { if (st.query) closeSearch(true); else back(); }
+    return;
+  }
+  // main
+  if (a === 'left' || a === 'right') homeFocus(st.hIdx + (a === 'left' ? -1 : 1));
+  else if (a === 'ok') { const c = $('row').children[st.hIdx]; if (c?.dataset.lib) openLibrary(); else openDetail(st.home[st.hIdx]); }
+  else if (a === 'back' && body.dataset.input === 'kb') openSettings();
+}
+
+function setInput(mode) {
+  if (body.dataset.input === mode) return;
+  body.dataset.input = mode;
+  body.classList.toggle('nocursor', mode === 'pad');
+}
+
+const KEYS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', Enter: 'ok', Escape: 'back', F5: 'refresh', Backspace: 'back', PageUp: 'sortPrev', PageDown: 'sortNext' };
+addEventListener('keydown', (e) => {
+  setInput('kb');
+  if (st.ask && e.target.matches?.('#ask-fields input')) { // typing in a dialog field
+    if (e.key === 'Enter') { e.preventDefault(); answer(true); } else if (e.key === 'Escape') { e.preventDefault(); answer(false); }
+    return; // Tab moves between fields
+  }
+  if (e.key === 'Tab') { e.preventDefault(); act(e.shiftKey ? 'prevTab' : 'nextTab'); return; }
+  if (st.searching) {
+    if (e.key === 'Escape' || e.key === 'Enter' || e.key === 'ArrowDown') { e.preventDefault(); act(KEYS[e.key]); }
+    return; // everything else edits the search text
+  }
+  if (topView() === 'library' && e.key.length === 1 && !e.ctrlKey && !e.altKey && e.key !== ' ') { e.preventDefault(); openSearch(e.key); return; }
+  if (e.key === 'f' && e.ctrlKey) { e.preventDefault(); act('search'); return; }
+  if (e.key.toLowerCase() === 'd' && !e.ctrlKey && !e.altKey && topView() !== 'library') { e.preventDefault(); act('discord'); return; }
+  if (e.key === ' ') { e.preventDefault(); act('ok'); return; }
+  const a = KEYS[e.key];
+  if (!a) return;
+  e.preventDefault();
+  act(a);
+});
+
+// Mouse: hover focuses, click opens
+let idleT;
+addEventListener('mousemove', () => {
+  if (saverWake()) return;
+  if (body.dataset.input !== 'mouse') setInput('mouse');
+  body.classList.remove('nocursor');
+  clearTimeout(idleT); idleT = setTimeout(() => body.classList.add('nocursor'), 3000);
+});
+const indexIn = (list, e) => { const c = e.target.closest('.card'); return c ? [...list.children].indexOf(c) : -1; };
+$('row').addEventListener('mouseover', (e) => { const i = indexIn($('row'), e); if (i >= 0 && body.dataset.input === 'mouse' && topView() === 'main') homeFocus(i); });
+// Desktop: the ▶ on a hovered card starts the game right away (from its page, where it returns afterwards).
+async function quickPlay(g) { await openDetail(g); if (topView() === 'detail') launch(); }
+for (const list of [$('row'), $('grid')]) list.addEventListener('click', (e) => {
+  if (!e.target.closest('.quick')) return;
+  e.stopImmediatePropagation();
+  const g = byId(e.target.closest('.card').dataset.id);
+  if (g && !st.busy && topView() === (list.id === 'row' ? 'main' : 'library')) quickPlay(g);
+}, true);
+$('row').addEventListener('click', (e) => { const i = indexIn($('row'), e); if (i >= 0 && topView() === 'main') { homeFocus(i); act('ok'); } });
+$('grid').addEventListener('mouseover', (e) => { const i = indexIn($('grid'), e); if (i >= 0 && body.dataset.input === 'mouse' && topView() === 'library' && i !== st.lIdx) { $('grid').children[st.lIdx]?.classList.remove('focus'); st.lIdx = i; e.target.closest('.card').classList.add('focus'); st.focusId = st.lib[i].id; $('lib-focus').textContent = st.lib[i].title; theme(st.lib[i]); } });
+$('grid').addEventListener('click', (e) => { const i = indexIn($('grid'), e); if (i >= 0 && topView() === 'library') { if (st.searching) closeSearch(false); st.lIdx = i; act('ok'); } });
+
+// Gamepad: poll every frame, D-pad/left stick with repeat, buttons fire on press
+const BTN = { 0: 'ok', 1: 'back', 2: 'refresh', 3: 'search', 4: 'prevTab', 5: 'nextTab', 6: 'sortPrev', 7: 'sortNext', 8: 'discord', 9: 'settings', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
+const REPEAT = new Set(['up', 'down', 'left', 'right']);
+const DEAD = 0.5, DELAY = 350, RATE = 90;
+const held = {}; // action -> next fire time (0 = fired once, no repeat)
+// Controller family, for the button glyphs shown in the UI (B / ○ / A for "back", LB / L1 / L for tabs).
+const padType = (id) => (/054c|dualsense|dualshock|playstation/i.test(id) ? 'ps' : /057e|nintendo|pro controller|joy-con/i.test(id) ? 'ns' : 'xbox');
+function poll(t) {
+  requestAnimationFrame(poll);
+  const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
+  if (!pads.length) return;
+  const down = new Set();
+  // Ignore input while another window (e.g. the game) has focus.
+  if (document.hasFocus()) for (const p of pads) {
+    body.dataset.pad = padType(p.id);
+    for (const [i, a] of Object.entries(BTN)) if (p.buttons[i]?.pressed) down.add(a);
+    const [x = 0, y = 0] = p.axes;
+    if (Math.abs(x) > DEAD && Math.abs(x) >= Math.abs(y)) down.add(x < 0 ? 'left' : 'right');
+    else if (Math.abs(y) > DEAD) down.add(y < 0 ? 'up' : 'down');
+  }
+  for (const a of Object.keys(held)) if (!down.has(a)) delete held[a];
+  for (const a of down) {
+    if (!(a in held)) { held[a] = REPEAT.has(a) ? t + DELAY : 0; setInput('pad'); act(a); }
+    else if (held[a] && t >= held[a]) { held[a] = t + RATE; act(a); }
+  }
+}
+requestAnimationFrame(poll);
+
+// ---------- boot ----------
+function tick() { $('clock').textContent = new Date().toLocaleTimeString('it', { hour: '2-digit', minute: '2-digit' }); }
+tick(); setInterval(tick, 10000);
+setInput('kb');
+L.onGamesUpdated((g) => { stamp(); setGames(g); });
+L.getSettings().then((s) => {
+  st.settings = s;
+  if (localStorage.getItem('showUninstalled') === '1' && !s.showAll) save({ showAll: true }); // older versions kept it here
+  localStorage.removeItem('showUninstalled');
+  applySettings();
+}).catch(() => {});
+L.listGames().then(setGames, () => setGames([]));
+
+// ---------- start-up animation ----------
+// Plays at start, or (started by Sunshine) once the Moonlight client has connected, and again on each
+// new connection. Ends by opening onto home with the row's entrance.
+$('intro').querySelector('.i-word').append(...[...'Arcova'].map((ch) => el('span', null, ch)));
+async function intro() {
+  if (st.intro) return;
+  st.intro = st.introPlayed = true;
+  const box = $('intro'), q = (s) => box.querySelector(s);
+  box.hidden = false;
+  box.getAnimations({ subtree: true }).forEach((a) => a.cancel());
+  const E = 'cubic-bezier(.2,.8,.2,1)', SPRING = 'cubic-bezier(.34,1.56,.64,1)';
+  const go = (e, kf, o) => e.animate(kf, { fill: 'both', easing: E, ...o });
+  go(box, [{ opacity: 1 }], { duration: 1 });
+  go(q('.i-glow'), [{ opacity: 0, transform: 'scale(.4)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 1400 });
+  const cards = [['.c1', -13, '-34%'], ['.c2', 13, '34%'], ['.c3', 0, '0']];
+  cards.forEach(([s], i) => go(q(s), [{ opacity: 0, transform: 'translateY(3rem) scale(.7)' }, { opacity: 1, transform: 'translateY(0) scale(.92)' }], { duration: 450, delay: 80 + i * 60 }));
+  cards.slice(0, 2).forEach(([s, r, x]) => go(q(s), [{ transform: 'translateY(0) scale(.92)' }, { transform: `translateX(${x}) rotate(${r}deg) scale(.92)` }], { duration: 650, delay: 520, easing: SPRING, fill: 'forwards' }));
+  go(q('.c3 svg'), [{ transform: 'scale(0) rotate(-25deg)' }, { transform: 'scale(1) rotate(0)' }], { duration: 520, delay: 820, easing: SPRING });
+  go(q('.i-shine'), [{ transform: 'translateX(-100%)' }, { transform: 'translateX(100%)' }], { duration: 750, delay: 1050, easing: 'ease-in-out' });
+  [...q('.i-word').children].forEach((c, i) => go(c, [{ opacity: 0, transform: 'translateY(.8rem)', filter: 'blur(6px)' }, { opacity: 1, transform: 'none', filter: 'blur(0)' }], { duration: 500, delay: 1000 + i * 35 }));
+  setTimeout(() => sfx('boot'), 450);
+  await new Promise((r) => setTimeout(r, 2500));
+  // Out: the logo comes towards you and everything fades onto home.
+  $('row').classList.add('enter');
+  go(q('.i-logo'), [{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(1.6)', opacity: 0 }], { duration: 600, easing: 'cubic-bezier(.5,0,.75,0)' });
+  go(q('.i-word'), [{ opacity: 1 }, { opacity: 0, transform: 'translateY(1rem)' }], { duration: 400 });
+  await go(box, [{ opacity: 1 }, { opacity: 0 }], { duration: 650, delay: 250 }).finished.catch(() => {});
+  box.hidden = true;
+  st.intro = false;
+  setTimeout(() => $('row').classList.remove('enter'), 1200);
+}
+// 'wait': started by Sunshine, the client is still connecting (main sends intro:play; 20 s at most).
+L.introMode?.().then((m) => { if (m === 'wait') setTimeout(() => st.introPlayed || intro(), 20000); else intro(); }, intro);
+L.onIntro?.(() => intro());
+
+// ---------- idle screensaver ----------
+// Left alone on a game (its page, or focused in home): its Medal clips play full screen, muted, one after
+// another, with only its logo bottom-left. Games without clips: nothing. Any input ends it.
+const SAVER_AFTER = 10 * 60 * 1000;
+const CLIP_MAX = 25 * 1000; // long clips are cut
+const saver = { t: null, on: false, list: [], i: 0, next: null, cur: 0 };
+function saverArm() { clearTimeout(saver.t); saver.t = setTimeout(saverStart, SAVER_AFTER); }
+function saverWake() {
+  saverArm();
+  if (!saver.on) return false;
+  saverStop();
+  return true;
+}
+async function saverStart() {
+  const view = topView();
+  const g = view === 'detail' ? st.cur : view === 'main' ? st.home[st.hIdx] : null;
+  if (!g || st.launching || st.busy || st.ask || body.classList.contains('ingame') || document.hidden) return saverArm();
+  const clips = await L.medalClips?.(g.id).catch(() => []) || [];
+  if (!clips.length || topView() !== view) return saverArm();
+  for (let i = clips.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [clips[i], clips[j]] = [clips[j], clips[i]]; }
+  Object.assign(saver, { on: true, list: clips, i: 0 });
+  const t = $('saver-title');
+  if (g.images?.logo) { const im = el('img'); im.alt = g.title; im.src = g.images.logo; im.onerror = () => { t.textContent = g.title; }; t.replaceChildren(im); }
+  else t.textContent = g.title;
+  body.classList.add('saving');
+  $('saver').hidden = false;
+  requestAnimationFrame(() => $('saver').classList.add('on'));
+  saverPlay();
+}
+function saverPlay() {
+  if (!saver.on) return;
+  const vids = $('saver').querySelectorAll('video'), v = vids[saver.cur ^ 1], old = vids[saver.cur];
+  const clip = saver.list[saver.i++ % saver.list.length];
+  clearTimeout(saver.next);
+  v.src = clip.url;
+  v.onended = v.onerror = () => { if (v.classList.contains('on')) saverPlay(); };
+  v.play().then(() => {
+    v.classList.add('on'); old.classList.remove('on');
+    setTimeout(() => { if (!old.classList.contains('on')) { old.pause(); old.removeAttribute('src'); old.load(); } }, 1300);
+    saver.cur ^= 1;
+    saver.next = setTimeout(saverPlay, Math.min(CLIP_MAX, (v.duration || 30) * 1000 - 1200));
+  }, () => { if (saver.list.length > 1) saver.next = setTimeout(saverPlay, 500); });
+}
+function saverStop() {
+  saver.on = false;
+  clearTimeout(saver.next);
+  body.classList.remove('saving');
+  $('saver').classList.remove('on');
+  setTimeout(() => {
+    if (saver.on) return;
+    $('saver').hidden = true;
+    for (const v of $('saver').querySelectorAll('video')) { v.classList.remove('on'); v.pause(); v.removeAttribute('src'); v.load(); }
+  }, 1200);
+}
+for (const ev of ['mousedown', 'wheel']) addEventListener(ev, () => saverWake(), { capture: true, passive: true });
+saverArm();
+
+// ---------- Discord ----------
+// The official web client in a native view main lays over #dc-frame (same place, same rounded corners).
+const dcRect = () => { const r = $('dc-frame').getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height }; };
+async function openDiscord() {
+  if (st.busy || topView() === 'discord' || !['main', 'library', 'detail'].includes(topView())) return;
+  $('discord').hidden = false;
+  await openView('discord');
+  if (topView() === 'discord') L.discordShow(dcRect());
+}
+new ResizeObserver(() => { if (topView() === 'discord' && !st.busy) L.discordBounds(dcRect()); }).observe($('dc-frame'));
+$('dc-btn').onclick = () => openDiscord();
+function discordStatus(s) {
+  const n = s?.unread || 0;
+  $('dc-badge').hidden = !n;
+  $('dc-badge').textContent = n > 9 ? '9+' : String(n);
+  $('dc-btn').title = s?.linked ? `Discord${n ? ` · ${n} non letti` : ''}` : 'Discord · non collegato';
+  st.discord = s;
+  if (topView() === 'settings') drawSettings();
+}
+L.onDiscord?.((type, data) => {
+  if (type === 'status') discordStatus(data);
+  else if (type === 'back' && topView() === 'discord') back();
+});
+L.discordStatus?.().then(discordStatus, () => {});

@@ -1,0 +1,575 @@
+const { app, BrowserWindow, ipcMain, shell, globalShortcut } = require('electron');
+const { spawn } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+const libraries = require('./libraries');
+const { palette } = require('./palette');
+const artwork = require('./artwork');
+const { detector, killGame, setMuted, focusGame, isForeground, hasWindow, getVolume, setVolume, pressKey, freezeGame, hasAntiCheat } = require('./running');
+const notify = require('./notify');
+const discord = require('./discord');
+const discordRpc = require('./discordRpc');
+const stream = require('./stream');
+const medal = require('./medal');
+const epicAccount = require('./epicAccount');
+const overlay = require('./overlay');
+const gamepad = require('./gamepad');
+
+const OVERLAY_KEY = 'Alt+Shift+G'; // keyboard shortcut for the in-game overlay
+
+const SMOKE = process.argv.includes('--smoke');
+// Data folder kept from before the rename to Arcova (games cache, settings, Epic/Discord logins).
+if (!process.argv.some((x) => x.startsWith('--user-data-dir'))) app.setPath('userData', path.join(app.getPath('appData'), 'gamelauncher'));
+const DEFAULT_SETTINGS = {
+  autostart: true, fullscreen: false, refreshMinutes: 10,
+  // look: theme 'game' (colors of the focused game) or 'fixed' (one of THEMES)
+  theme: 'game', accent: 'graphite', homeBg: true, motion: 'full', uiScale: 100,
+  // library
+  homeCount: 5, sort: 'az', showAll: false, hiddenStores: [], favorites: [],
+  // in game
+  notifyAch: true, remind: true, remindFirst: 120, remindEvery: 60, muteAway: true, freezeAway: true, discordNotify: true, discordLinked: false,
+  medalClipKey: 'F8', medalShotKey: '',
+};
+// Fixed themes (Settings > Aspetto): accent + background.
+const THEMES = {
+  graphite: { label: 'Grafite', accent: '#c9ced8', bg: '#0e0f12' },
+  violet: { label: 'Viola', accent: '#a78bfa', bg: '#110d1c' },
+  blue: { label: 'Blu', accent: '#60a5fa', bg: '#0a111f' },
+  teal: { label: 'Acqua', accent: '#2dd4bf', bg: '#081514' },
+  green: { label: 'Verde', accent: '#4ade80', bg: '#0a140e' },
+  amber: { label: 'Ambra', accent: '#fbbf24', bg: '#171108' },
+  orange: { label: 'Arancio', accent: '#fb923c', bg: '#180e08' },
+  red: { label: 'Rosso', accent: '#f87171', bg: '#190b0b' },
+  pink: { label: 'Rosa', accent: '#f472b6', bg: '#190b14' },
+};
+// Colors for the overlay and notifications: the game's, or the fixed theme.
+const gameColors = async (art) => (settings.theme === 'fixed' ? THEMES[settings.accent] || THEMES.graphite : art ? palette(art).catch(() => null) : null);
+
+const file = (name) => path.join(app.getPath('userData'), name);
+
+// Diagnostics: what main logs also goes to userData/launcher.log (started over past 1 MB),
+// so a game session that misbehaves can be looked at afterwards.
+(function logToFile() {
+  const out = file('launcher.log');
+  try { if (fs.statSync(out).size > 1e6) fs.unlinkSync(out); } catch { /* no log yet */ }
+  for (const k of ['log', 'error']) {
+    const orig = console[k].bind(console);
+    console[k] = (...a) => {
+      orig(...a);
+      try { fs.appendFileSync(out, `${new Date().toISOString()} ${k === 'error' ? 'ERR ' : ''}${a.map((x) => (x instanceof Error ? x.stack : typeof x === 'string' ? x : JSON.stringify(x))).join(' ')}\n`); } catch { /* disk full / locked */ }
+    };
+  }
+})();
+function readJson(name, fallback) {
+  try { return JSON.parse(fs.readFileSync(file(name), 'utf8')); } catch { return fallback; }
+}
+function writeJson(name, data) {
+  const target = file(name);
+  fs.writeFileSync(target + '.tmp', JSON.stringify(data, null, 2));
+  fs.renameSync(target + '.tmp', target); // atomic-ish: never leave a half-written cache
+}
+
+let win = null;
+let settings = DEFAULT_SETTINGS;
+let games = [];
+let ownStats = {}; // { [gameId]: { playtimeMinutes, lastPlayed } } tracked by this launcher
+let refreshing = null;
+
+// Library stats win; our own tracking fills the gaps.
+function withOwnStats(list) {
+  return list.map((g) => {
+    const own = ownStats[g.id];
+    if (!own) return g;
+    const s = g.stats || {};
+    return {
+      ...g,
+      stats: {
+        ...s,
+        playtimeMinutes: s.playtimeMinutes ?? own.playtimeMinutes,
+        lastPlayed: [s.lastPlayed, own.lastPlayed].filter(Boolean).sort().pop(),
+      },
+    };
+  });
+}
+
+function refresh() {
+  refreshing ??= libraries.scanAll().then(async (list) => {
+    const art = readJson('artwork.json', {});
+    list = await artwork.fill(list, art);
+    writeJson('artwork.json', art);
+    games = withOwnStats(list);
+    writeJson('games.json', games);
+    win?.webContents.send('games:updated', games);
+    return games;
+  }).finally(() => { refreshing = null; });
+  return refreshing;
+}
+
+function applyAutostart() {
+  // Only the packaged exe: in dev, process.execPath is the bare electron.exe.
+  // Portable build runs from a temp extraction dir; register the outer exe instead.
+  if (app.isPackaged) {
+    app.setLoginItemSettings({
+      openAtLogin: !!settings.autostart,
+      path: process.env.PORTABLE_EXECUTABLE_FILE || process.execPath,
+    });
+  }
+}
+
+function recordPlay(id, minutes = 0) {
+  const s = (ownStats[id] ??= { playtimeMinutes: 0 });
+  s.playtimeMinutes += minutes;
+  s.lastPlayed = new Date().toISOString();
+  writeJson('stats.json', ownStats);
+  games = withOwnStats(games);
+  win?.webContents.send('games:updated', games);
+}
+
+// Game session: wait for the game to show up (launching screen), then until it closes (black screen),
+// then bring the launcher back on the game's page. States are sent to the renderer as 'game:state':
+// running | away (launcher in front, game muted) | exited (back to its page) | closed (ended while away) | failed.
+let session = null; // { game, started, away }
+const START_TIMEOUT = 3 * 60000;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const sendState = (id, state) => win?.webContents.send('game:state', { id, state });
+
+// While the game starts the launcher stays above everything (Steam's "launching" window included),
+// so starting a game feels like one app; once the game is up it can take the screen.
+function keepOnTop(on) {
+  if (!win) return;
+  win.setAlwaysOnTop(on, 'screen-saver');
+  if (on) { if (win.isMinimized()) win.restore(); win.show(); win.moveTop(); }
+}
+function endSession(token) {
+  if (session !== token) return;
+  session = null;
+  keepOnTop(false);
+  overlay.hide();
+}
+
+async function watch(game, token) {
+  const isRunning = detector(game);
+  const alive = () => session === token;
+  const t0 = Date.now();
+  console.log(`[game] avvio ${game.title} (${game.id}) dir=${game.installDir || '-'}`);
+  keepOnTop(true);
+  // "Started" means the game shows its real window: its own launcher, splash and anti-cheat pop-ups
+  // (Steam, Rockstar, BattlEye...) open first and stay under the launching screen.
+  // A game that runs but never shows a big window (small splash, unusual setups) counts as started after 20 s.
+  for (let seen = 0; ;) {
+    if (!alive()) return;
+    if (await isRunning()) {
+      if (!seen) console.log(`[game] processo rilevato dopo ${Math.round((Date.now() - t0) / 1000)} s, attendo la finestra`);
+      seen ||= Date.now();
+      if (!game.installDir || Date.now() - seen > 20000 || (await hasWindow(game))) break;
+    } else if (Date.now() - t0 > START_TIMEOUT) { endSession(token); return sendState(game.id, 'failed'); }
+    if (win) { win.setAlwaysOnTop(true, 'screen-saver'); win.moveTop(); } // pop-ups that open topmost go above us: take the top again
+    await wait(1000);
+  }
+  if (!alive()) return;
+  console.log(`[game] in gioco dopo ${Math.round((Date.now() - t0) / 1000)} s`);
+  const started = Date.now();
+  token.started = started;
+  token.antiCheat = game.installDir ? hasAntiCheat(game).catch(() => true) : Promise.resolve(true); // looked up once, used by toLibrary
+  keepOnTop(false);
+  sendState(game.id, 'running');
+  toGame(game, token); // it opened under the launching screen
+  companion(token).catch((e) => console.error('companion failed', e));
+  // Two misses in a row: a game restarting itself (launcher -> game exe) is not a close.
+  for (let misses = 0; alive() && misses < 2;) { await wait(3000); misses = (await isRunning()) ? 0 : misses + 1; }
+  if (alive()) finish(token);
+}
+
+// While a game runs: our own achievement pop-ups (store data polled: Steam every 15 s, Epic every minute)
+// and play-time reminders for this session (first after 2 hours, then every hour).
+async function companion(token) {
+  const g = token.game;
+  const art = g.images?.hero || g.images?.cover;
+  const base = { art, palette: await gameColors(art) };
+  const unlocked = async () => ((await libraries.details(g.id))?.achievements || []).filter((a) => a.unlocked);
+  const known = new Set((await unlocked()).map((a) => a.name));
+  console.log(`[ach] ${g.title}: ${known.size} obiettivi già sbloccati, controllo ogni ${(g.source === 'epic' ? 60000 : 15000) / 1000} s`);
+  const every = g.source === 'epic' ? 60000 : 15000;
+  let nextRemind = settings.remindFirst, lastCheck = Date.now();
+  while (session === token) {
+    await wait(5000);
+    if (session !== token) return;
+    const mins = (Date.now() - token.started) / 60000;
+    if (mins >= nextRemind) {
+      const m = Math.round(nextRemind), h = Math.floor(m / 60), r = m % 60;
+      const time = h ? `${h} ${h === 1 ? 'ora' : 'ore'}${r ? ` e ${r} min` : ''}` : `${m} min`;
+      if (settings.remind) notify.push({ ...base, kind: 'remind', label: 'Promemoria', title: `Stai giocando da ${time}`, text: 'Che ne dici di una pausa? Sgranchisciti e riposa gli occhi.' });
+      nextRemind += settings.remindEvery;
+    }
+    if (settings.notifyAch && Date.now() - lastCheck >= every) {
+      lastCheck = Date.now();
+      for (const a of await unlocked()) {
+        if (known.has(a.name)) continue;
+        known.add(a.name);
+        console.log(`[ach] sbloccato: ${a.name}`);
+        notify.push({ ...base, kind: 'ach', label: 'Obiettivo sbloccato', title: a.name, text: a.description, icon: a.icon });
+      }
+    }
+  }
+}
+
+// The game is gone: record the play time and tell the launcher (to its page, or just drop the "playing" bar).
+function finish(token) {
+  if (session !== token) return;
+  console.log(`[game] chiuso ${token.game.title} dopo ${Math.round((Date.now() - token.started) / 60000)} min`);
+  endSession(token);
+  recordPlay(token.game.id, Math.round((Date.now() - token.started) / 60000));
+  sendState(token.game.id, token.away ? 'closed' : 'exited');
+  if (!token.away) front();
+}
+function front() { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.moveTop(); win.focus(); } }
+
+// The running game, checked live (a game closed from outside ends its session here). null when none.
+async function runningGame() {
+  const s = session;
+  if (!s?.started) return null;
+  if (await detector(s.game)()) return { id: s.game.id, title: s.game.title };
+  finish(s);
+  return null;
+}
+
+// Overlay "Libreria": the game keeps running, muted, while the launcher is in front.
+function toLibrary() {
+  const s = session;
+  if (!s?.started) return;
+  if (!s.away) { s.away = true; s.muted = !!settings.muteAway; if (s.muted) setMuted(s.game, true); }
+  sendState(s.game.id, 'away');
+  // Over the game, which may be topmost itself: briefly on top so Windows lets us take the front.
+  if (win) { win.setAlwaysOnTop(true, 'screen-saver'); front(); setTimeout(() => { if (session?.away) win?.setAlwaysOnTop(false); }, 1500); }
+  overlay.hide(); // after the launcher took the front: hiding first hands it back to the game
+  freeze(s);
+}
+
+// Library with a game left running: its processes are suspended (like a console's home menu), so the
+// story does not go on. Not for games with an anti-cheat, which could kick the player for it.
+async function freeze(s) {
+  if (!settings.freezeAway) return console.log('[game] in libreria, gioco attivo (pausa disattivata)');
+  if (await s.antiCheat) return console.log('[game] in libreria: anti-cheat trovato, il gioco non viene messo in pausa');
+  if (session !== s || !s.away || s.frozen) return;
+  s.frozen = (await freezeGame(s.game, true)) > 0;
+  console.log(`[game] in libreria, gioco ${s.frozen ? 'in pausa' : 'non messo in pausa (accesso negato)'}`);
+  if (session !== s || !s.away) thaw(s); // resumed meanwhile
+}
+async function thaw(s) {
+  if (!s?.frozen) return;
+  s.frozen = false;
+  await freezeGame(s.game, false);
+  console.log('[game] ripreso dalla pausa');
+}
+
+// Back to the game: unmuted, black launcher behind it, game window in front.
+async function resumeGame() {
+  const s = session;
+  overlay.hide();
+  if (!s?.away) return;
+  s.away = false;
+  await thaw(s);
+  if (s.muted) setMuted(s.game, false);
+  sendState(s.game.id, 'running');
+  toGame(s.game, s);
+}
+
+// Game window to the front. Windows may refuse the switch, or the game may swap its window after the
+// splash: then the black launcher would stay over it, so it gets minimized (the game is next in line).
+async function toGame(game, token) {
+  win?.setAlwaysOnTop(false);
+  await focusGame(game);
+  for (let i = 0; i < 4; i++) {
+    await wait(1500);
+    if (session !== token || token.away) return;
+    if (await isForeground(game)) continue;
+    console.log('[game] il gioco non è in primo piano: riduco il launcher');
+    win?.minimize();
+    await focusGame(game);
+  }
+}
+
+// Close the running game: politely first (it can save on exit), then forced. Waits until it is gone.
+async function closeGame() {
+  const s = session;
+  if (!s?.started) return;
+  overlay.hide();
+  await thaw(s); // a suspended process may not take the close
+  if (s.away) setMuted(s.game, false);
+  if (s.away) focusGame(s.game); // a game asked to quit may show its own "save and quit?" first
+  const how = await killGame(s.game);
+  console.log(`[game] chiusura ${s.game.title}: ${{ closed: 'chiuso dal gioco', killed: 'arrestato', failed: 'non arrestato' }[how]}`);
+  const isRunning = detector(s.game);
+  for (let t = 0; t < 10 && (await isRunning()); t++) await wait(500);
+  if (how === 'failed' && (await isRunning())) { front(); sendState(s.game.id, 'stuck'); return; }
+  finish(s);
+}
+
+// Returns true when the launch is tracked (the renderer then waits for 'game:state').
+async function launch(id) {
+  const game = games.find((g) => g.id === id);
+  if (!game) throw new Error(`Gioco non trovato: ${id}`);
+  const { type, target, args = [], cwd } = game.launch;
+  if (game.installed) recordPlay(id); // an install is not a play
+  if (type === 'uri') {
+    await shell.openExternal(target);
+  } else if (type === 'exe') {
+    const child = spawn(target, args, { cwd: cwd || path.dirname(target), detached: true, stdio: 'ignore' });
+    child.on('error', (e) => console.error('launch failed', id, e.message));
+    child.unref();
+  } else {
+    throw new Error(`Tipo di avvio sconosciuto: ${type}`);
+  }
+  if (SMOKE) return false;
+  // Untracked (shortcuts; installs of games not on disk yet): only lastPlayed is recorded.
+  if (!game.installed || !detector(game)) { win?.minimize(); return false; }
+  const token = { game, started: null };
+  session = token;
+  watch(game, token).catch((e) => { console.error('watch failed', e); if (session === token) { endSession(token); sendState(id, 'failed'); } });
+  return true;
+}
+
+// Overlay button (keyboard shortcut, Xbox button, View+Menu): over a running game it opens the overlay,
+// otherwise it brings the launcher to the front.
+async function toggleOverlay() {
+  if (overlay.isOpen()) return overlay.hide();
+  // Back in the library (game left running): no overlay there, the launcher is what's shown.
+  const g = session?.started && !session.away && games.find((x) => x.id === session.game.id);
+  if (!g) {
+    console.log(`[overlay] ${session?.away ? 'in libreria' : `nessun gioco in corso${session ? ' (ancora in avvio)' : ''}`}: mostro il launcher`);
+    if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
+    return;
+  }
+  console.log(`[overlay] apro su ${g.title}`);
+  overlay.show(await overlayInfo(g, { startedAt: session.started, canClose: !!g.installDir, away: !!session.away, volume: await getVolume(g) }));
+}
+async function overlayInfo(g, extra) {
+  const art = g.images?.cover || g.images?.hero;
+  return {
+    id: g.id, title: g.title, images: g.images || {}, stats: g.stats || {},
+    medal: medal.installed() && { clip: settings.medalClipKey, shot: settings.medalShotKey },
+    palette: await gameColors(art), ...extra,
+  };
+}
+
+// Settings previews, no game needed: the overlay and an achievement pop-up as they look for a game.
+let previewGame = null;
+async function previewOverlay(id) {
+  const g = games.find((x) => x.id === id) || games[0];
+  if (!g) return;
+  previewGame = g;
+  overlay.show(await overlayInfo(g, { startedAt: Date.now() - 42 * 60000, canClose: false, away: true, volume: null, preview: true }));
+}
+async function previewNotify(id, delay = 0) {
+  // With a delay the test runs inside a game: it uses the game being played, so switch to it meanwhile.
+  if (delay) { await new Promise((r) => setTimeout(r, delay)); if (session?.started) id = session.game.id; }
+  const g = games.find((x) => x.id === id) || games[0];
+  console.log(`[notify] prova su ${g?.title}`);
+  const art = g?.images?.hero || g?.images?.cover;
+  const ach = g ? ((await libraries.details(g.id))?.achievements || []).find((a) => a.icon) : null;
+  notify.push({ kind: 'ach', label: 'Obiettivo sbloccato', title: ach?.name || 'Obiettivo di prova', text: ach?.description || 'Così appare un obiettivo sbloccato mentre giochi.', icon: ach?.icon, art, palette: await gameColors(art) });
+}
+
+// Discord: unread messages become our pop-ups (not while Discord is on screen); the launcher and the
+// overlay get the status for their buttons' badges.
+function setupDiscord() {
+  const broadcast = () => { const s = { ...discord.status(), rpc: discordRpc.status() }; for (const w of BrowserWindow.getAllWindows()) w.webContents.send('discord:status', s); };
+  discord.init({
+    onUnread: (n, before) => {
+      broadcast();
+      // With the detailed notifications on (RPC), those replace these count-only ones.
+      if (n > before && !discordSeen() && settings.discordNotify !== false && discordRpc.status().state !== 'on') {
+        notify.push({ kind: 'discord', title: n === 1 ? '1 messaggio non letto' : `${n} messaggi non letti`, text: 'Aprilo dal pulsante Discord nella home o dall’overlay.', where: 'Non letti', logo: true });
+      }
+    },
+    onLinked: (on) => {
+      console.log(`[discord] ${on ? 'collegato' : 'non collegato'}`);
+      if (!!settings.discordLinked !== on) { settings = { ...settings, discordLinked: on }; writeJson('settings.json', settings); }
+      broadcast();
+    },
+  });
+  if (settings.discordLinked) discord.start(); // background: unread count without opening it
+  // Detailed notifications: author, channel and text, from the Discord desktop app (see discordRpc.js).
+  discordRpc.init({
+    onState: broadcast,
+    onNotify: (d) => {
+      if (discordSeen() || settings.discordNotify === false) return;
+      // title is "Name (#channel, Server)" for server messages, just the name for DMs
+      const m = (d.title || '').match(/^(.*?) \((.+)\)$/);
+      const where = m ? m[2].split(', ').reverse().join(' · ') : 'Messaggio diretto';
+      notify.push({ kind: 'discord', title: (m ? m[1] : d.title) || 'Nuovo messaggio', text: (d.body || '').slice(0, 200), icon: d.icon_url || undefined, where });
+    },
+  });
+}
+const discordSeen = () => BrowserWindow.getAllWindows().some((w) => discord.isShownIn(w) && w.isVisible() && w.isFocused());
+
+function createWindow() {
+  const fullscreen = process.argv.includes('--fullscreen') || !!settings.fullscreen;
+  win = new BrowserWindow({
+    width: 1280,
+    height: 800,
+    frame: false,
+    fullscreen,
+    show: !SMOKE,
+    backgroundColor: '#0b0d12',
+    icon: path.join(__dirname, '..', 'icon.png'),
+    autoHideMenuBar: true,
+    webPreferences: { preload: path.join(__dirname, '..', 'preload.js') },
+  });
+  win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
+  win.once('ready-to-show', () => { win.show(); win.focus(); });
+  win.on('closed', () => { win = null; });
+  // Alt+Tab from the launcher back into a game left running: count it as resuming.
+  win.on('blur', () => setTimeout(async () => {
+    const s = session;
+    if (s?.away && !BrowserWindow.getFocusedWindow() && (await isForeground(s.game)) && session === s && s.away) {
+      s.away = false;
+      thaw(s);
+      if (s.muted) setMuted(s.game, false);
+      sendState(s.game.id, 'running');
+    }
+  }, 600));
+}
+
+function setupIpc() {
+  ipcMain.handle('games:list', () => games);
+  ipcMain.handle('games:refresh', () => refresh());
+  ipcMain.handle('games:launch', (_e, id) => launch(id));
+  ipcMain.handle('games:cancel', () => endSession(session));
+  ipcMain.handle('overlay:hide', () => overlay.hide());
+  ipcMain.handle('overlay:hidden', () => overlay.hidden());
+  ipcMain.handle('game:close', () => closeGame());
+  ipcMain.handle('game:running', () => runningGame());
+  ipcMain.handle('game:resume', () => resumeGame());
+  ipcMain.handle('game:library', () => toLibrary());
+  ipcMain.handle('game:volume', (_e, pct) => session?.started && setVolume(session.game, Math.max(0, Math.min(100, Number(pct) || 0))));
+  ipcMain.handle('app:info', () => ({ version: app.getVersion(), electron: process.versions.electron, themes: THEMES, dataDir: app.getPath('userData') }));
+  ipcMain.handle('app:openData', () => shell.openPath(app.getPath('userData')));
+  ipcMain.handle('epic:status', () => epicAccount.status());
+  ipcMain.handle('epic:login', () => epicAccount.login(win));
+  ipcMain.handle('epic:logout', () => epicAccount.logout());
+  ipcMain.handle('medal:clips', (_e, id) => { const g = games.find((x) => x.id === id); return g ? medal.media(g.title, 400).filter((m) => m.type === 'clip') : []; });
+  ipcMain.handle('medal:list', () => { const g = session?.game || previewGame; return g ? medal.media(g.title) : []; });
+  ipcMain.handle('preview:overlay', (_e, id) => previewOverlay(String(id || '')));
+  ipcMain.handle('preview:discord', () => notify.push({ kind: 'discord', title: 'Marco', where: 'Amici del giovedì · #generale', text: 'Stasera alle 21 si gioca? Porto io le pizze 🍕' }));
+  ipcMain.handle('preview:notify', (_e, id, delay) => previewNotify(String(id || ''), Math.min(60000, Number(delay) || 0)));
+  // Clip / screenshot: hide the overlay first so it is not in the picture, then press Medal's hotkey.
+  ipcMain.handle('medal:capture', async (_e, kind) => {
+    const key = kind === 'shot' ? settings.medalShotKey : settings.medalClipKey;
+    if (!key) return false;
+    overlay.hide();
+    await wait(600);
+    await pressKey(key);
+    return true;
+  });
+  ipcMain.handle('win:minimize', () => win?.minimize());
+  ipcMain.handle('win:maximize', () => { if (!win) return; if (win.isFullScreen()) win.setFullScreen(false); else if (win.isMaximized()) win.unmaximize(); else win.maximize(); });
+  ipcMain.handle('win:close', () => win?.close());
+  ipcMain.handle('games:details', (_e, id) => libraries.details(String(id)));
+  ipcMain.handle('image:palette', (_e, url) => palette(String(url || '')));
+  ipcMain.handle('settings:get', () => settings);
+  // Discord: shown in the window that asks (launcher page or overlay card), at the given bounds.
+  const sender = (e) => BrowserWindow.fromWebContents(e.sender);
+  ipcMain.handle('intro:mode', () => (!SMOKE && stream.launchedByStream() ? 'wait' : 'now'));
+  ipcMain.handle('discord:status', () => ({ ...discord.status(), rpc: discordRpc.status() }));
+  ipcMain.handle('discord:rpcSetup', (_e, c) => { try { discordRpc.setup(c); return null; } catch (err) { return err.message; } });
+  ipcMain.handle('discord:rpcReset', () => discordRpc.reset());
+  ipcMain.handle('discord:devPortal', () => shell.openExternal('https://discord.com/developers/applications'));
+  ipcMain.handle('discord:show', (e, b) => { const w = sender(e); if (w) discord.show(w, b); });
+  ipcMain.handle('discord:bounds', (_e, b) => discord.setBounds(b));
+  ipcMain.handle('discord:hide', (e) => discord.hide(sender(e)));
+  ipcMain.handle('discord:logout', () => discord.logout());
+  ipcMain.handle('settings:set', (_e, patch) => {
+    settings = { ...settings, ...patch };
+    writeJson('settings.json', settings);
+    applyAutostart();
+    if ('fullscreen' in patch) win?.setFullScreen(!!settings.fullscreen);
+    return settings;
+  });
+}
+
+async function smoke() {
+  app.on('web-contents-created', (_e, wc) => wc.on('console-message', (e) => { if (e.level === 'error') console.error('[renderer]', e.message); }));
+  win.webContents.on('console-message', (e) => {
+    if (e.level === 'error') console.error('[renderer]', e.message);
+  });
+  await new Promise((r) => win.webContents.once('did-finish-load', r));
+  const list = await refresh();
+  console.log(`[smoke] ok: ${list.length} giochi, sorgenti: ${[...new Set(list.map((g) => g.source))].join(', ') || 'nessuna'}`);
+  // Overlay window loads and opens with a game (no game needs to run).
+  const g = list[0];
+  if (g) {
+    session = { game: g, started: Date.now() };
+    await toggleOverlay();
+    await wait(800);
+    const ow = BrowserWindow.getAllWindows().find((w) => w !== win);
+    const state = await ow?.webContents.executeJavaScript("document.body.classList.contains('on') + ' ' + document.getElementById('o-title').innerHTML.slice(0, 40)");
+    console.log(`[smoke] overlay: ${state}`);
+    await notify.push({ kind: 'ach', label: 'Obiettivo sbloccato', title: 'Prova', text: 'Notifica di prova', palette: { accent: '#e05a4a', bg: '#1a0e0c' }, art: g.images?.hero });
+    await wait(900);
+    const nw = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('notify.html'));
+    console.log(`[smoke] notify: ${await nw?.webContents.executeJavaScript("document.querySelectorAll('.note').length + ' ' + document.querySelector('.note b')?.textContent")}`);
+    session = null;
+    // Discord page in the launcher: the native view lands on the page's frame.
+    setupDiscord();
+    await win.webContents.executeJavaScript('openDiscord()');
+    await wait(1500);
+    const frame = await win.webContents.executeJavaScript("JSON.stringify(dcRect())");
+    // Dialog with text fields (Discord RPC setup): Enter in a field confirms with the typed values.
+    const dlg = await win.webContents.executeJavaScript(`(async () => { const p = ask('t', 'x', 'ok', [{ label: 'a' }, { label: 'b', secret: true }]);
+      const i = document.querySelectorAll('#ask-fields input'); i[0].value = '123'; i[1].value = 'sec';
+      i[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return JSON.stringify(await p) + ' ' + i[1].type; })()`);
+    console.log(`[smoke] dialogo campi: ${dlg}`);
+    console.log(`[smoke] discord: mostrato=${discord.isShownIn(win)} frame=${frame} view=${JSON.stringify(win.contentView.children.at(-1)?.getBounds())}`);
+  }
+  app.quit();
+}
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', (_e, argv) => {
+    if (!win) return createWindow();
+    if (argv.includes('--fullscreen')) win.setFullScreen(true);
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  });
+
+  app.whenReady().then(() => {
+    settings = { ...DEFAULT_SETTINGS, ...readJson('settings.json', {}) };
+    ownStats = readJson('stats.json', {});
+    games = readJson('games.json', []);
+    setupIpc();
+    if (!SMOKE) applyAutostart();
+    createWindow();
+    if (SMOKE) return smoke();
+    console.log(`[app] avvio versione ${app.getVersion()}`);
+    if (!globalShortcut.register(OVERLAY_KEY, toggleOverlay)) console.error('shortcut taken', OVERLAY_KEY);
+    // Pad input to the overlay while it is open; on the launcher's Discord page (Discord has the focus,
+    // so the page doesn't see the pad) B goes back.
+    gamepad.start({
+      onToggle: toggleOverlay,
+      onNav: (a) => { if (overlay.isOpen()) overlay.send(a); else if (a === 'back') win?.webContents.send('discord:back'); },
+      wantNav: () => overlay.isOpen() || (!!win && discord.isShownIn(win)),
+    });
+    setupDiscord();
+    // Moonlight connected (Sunshine's log): replay the start-up animation once the picture is on the
+    // client, unless a game is on screen.
+    stream.watch(() => setTimeout(() => {
+      if (!win || session || win.isMinimized() || !win.isVisible()) return;
+      console.log('[stream] client Moonlight connesso');
+      win.webContents.send('intro:play');
+    }, 1500));
+    refresh();
+    (function tick() { setTimeout(() => { refresh(); tick(); }, settings.refreshMinutes * 60000); })(); // re-reads interval each cycle
+    libraries.watch(() => refresh());
+  });
+
+  app.on('window-all-closed', () => app.quit());
+  app.on('will-quit', () => {
+    globalShortcut.unregisterAll();
+    if (session?.frozen) freezeGame(session.game, false); // never leave a game paused or muted behind us
+    if (session?.away && session.muted) setMuted(session.game, false);
+  });
+}

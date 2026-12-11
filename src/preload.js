@@ -1,0 +1,61 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('launcher', {
+  listGames: () => ipcRenderer.invoke('games:list'),
+  refreshGames: () => ipcRenderer.invoke('games:refresh'),
+  launchGame: (id) => ipcRenderer.invoke('games:launch', id),
+  gameDetails: (id) => ipcRenderer.invoke('games:details', id),
+  palette: (url) => ipcRenderer.invoke('image:palette', url),
+  getSettings: () => ipcRenderer.invoke('settings:get'),
+  setSettings: (patch) => ipcRenderer.invoke('settings:set', patch),
+  onGamesUpdated: (cb) => {
+    const listener = (_e, games) => cb(games);
+    ipcRenderer.on('games:updated', listener);
+    return () => ipcRenderer.off('games:updated', listener);
+  },
+  cancelLaunch: () => ipcRenderer.invoke('games:cancel'),
+  introMode: () => ipcRenderer.invoke('intro:mode'),
+  onIntro: (cb) => ipcRenderer.on('intro:play', () => cb()),
+  discordStatus: () => ipcRenderer.invoke('discord:status'),
+  discordShow: (rect) => ipcRenderer.invoke('discord:show', rect),
+  discordBounds: (rect) => ipcRenderer.invoke('discord:bounds', rect),
+  discordHide: () => ipcRenderer.invoke('discord:hide'),
+  discordLogout: () => ipcRenderer.invoke('discord:logout'),
+  discordRpcSetup: (c) => ipcRenderer.invoke('discord:rpcSetup', c),
+  discordRpcReset: () => ipcRenderer.invoke('discord:rpcReset'),
+  discordDevPortal: () => ipcRenderer.invoke('discord:devPortal'),
+  onDiscord: (cb) => { ipcRenderer.on('discord:status', (_e, s) => cb('status', s)); ipcRenderer.on('discord:back', () => cb('back')); },
+  onGameState: (cb) => {
+    const listener = (_e, s) => cb(s);
+    ipcRenderer.on('game:state', listener);
+    return () => ipcRenderer.off('game:state', listener);
+  },
+  quit: () => window.close(),
+  win: (cmd) => ipcRenderer.invoke('win:' + cmd), // minimize | maximize | close
+  // overlay page
+  onOverlay: (cb) => {
+    const on = (ch) => ipcRenderer.on(ch, (_e, data) => cb(ch.split(':')[1], data));
+    ['overlay:open', 'overlay:close', 'overlay:nav'].forEach(on);
+  },
+  overlayHide: () => ipcRenderer.invoke('overlay:hide'),
+  overlayHidden: () => ipcRenderer.invoke('overlay:hidden'),
+  closeGame: () => ipcRenderer.invoke('game:close'),
+  runningGame: () => ipcRenderer.invoke('game:running'), // checked live: { id, title } | null
+  resumeGame: () => ipcRenderer.invoke('game:resume'),
+  toLibrary: () => ipcRenderer.invoke('game:library'),
+  setVolume: (pct) => ipcRenderer.invoke('game:volume', pct),
+  medalList: () => ipcRenderer.invoke('medal:list'),
+  medalClips: (id) => ipcRenderer.invoke('medal:clips', id),
+  appInfo: () => ipcRenderer.invoke('app:info'), // { version, electron, themes, dataDir }
+  previewOverlay: (id) => ipcRenderer.invoke('preview:overlay', id),
+  previewNotify: (id, delay) => ipcRenderer.invoke('preview:notify', id, delay),
+  previewDiscord: () => ipcRenderer.invoke('preview:discord'),
+  openDataFolder: () => ipcRenderer.invoke('app:openData'),
+  epicStatus: () => ipcRenderer.invoke('epic:status'), // { displayName } | null
+  epicLogin: () => ipcRenderer.invoke('epic:login'),
+  epicLogout: () => ipcRenderer.invoke('epic:logout'),
+  medalCapture: (kind) => ipcRenderer.invoke('medal:capture', kind), // 'clip' | 'shot'
+  // notification page
+  onNotify: (cb) => ipcRenderer.on('notify:show', (_e, n) => cb(n)),
+  notifyIdle: () => ipcRenderer.invoke('notify:idle'),
+});
