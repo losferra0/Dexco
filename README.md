@@ -7,7 +7,7 @@ press the Xbox button, and get an in-game menu, as you would on a real console.
 > Dexco is **vibe coded**: it was built by describing features to an AI and iterating on the result.
 > It's a work in progress, and **new updates are coming soon**.
 
-![Home](docs/screenshots/home.png)
+![Home](website/screenshots/home.png)
 
 ## Features
 
@@ -18,8 +18,8 @@ press the Xbox button, and get an in-game menu, as you would on a real console.
 - Filters (All, Installed, Favorites, each store) and sorting (A–Z, Recently played, Most played, Most achievements, Completion). Change the sort with LT/RT.
 - Shows play time, last played and achievement progress for every game.
 
-![Library](docs/screenshots/library.png)
-![Game page](docs/screenshots/game.png)
+![Library](website/screenshots/library.png)
+![Game page](website/screenshots/game.png)
 
 ### Made for the controller
 - Every screen works with an Xbox, PlayStation or Switch controller, as well as keyboard and mouse. On-screen button hints match the controller you're using.
@@ -34,14 +34,14 @@ Press the **Xbox button** (or Alt+Shift+G) while playing:
 - **Back to the library pauses the game** (the story doesn't move on) and mutes it, as on a console. This is skipped for games with anti-cheat.
 - **Close game** asks the game to quit first, so it can save, and forces it only if it doesn't respond.
 
-![Overlay](docs/screenshots/overlay.png)
+![Overlay](website/screenshots/overlay.png)
 
 ### Notifications over your game
 - **Achievement unlocked** pop-ups in the game's colors (Steam and Epic).
 - **Break reminders** after a set play time.
 - **Discord messages**: who wrote, where, and what they said.
 
-![Notifications](docs/screenshots/notifications.png)
+![Notifications](website/screenshots/notifications.png)
 
 ### Discord
 - Discord opens inside Dexco from the round button on the home screen or from the in-game overlay.
@@ -55,7 +55,7 @@ animation waits until Moonlight has finished connecting, so you actually see it.
 ### Languages
 English (default), Italiano, Deutsch and Français. Change the language in Settings › General.
 
-![Settings](docs/screenshots/settings.png)
+![Settings](website/screenshots/settings.png)
 
 ## Install
 
@@ -75,16 +75,17 @@ installing. To check by hand, use Settings › About › Check for updates.
 Requirements: Windows 10/11, Node.js 20+.
 
 ```powershell
+cd app
 npm install
 npm start          # run in development
 npm run smoke      # quick self-test
 npm run dist       # build the installers into dist/
 ```
 
-Each of these first compiles the small native helper (`src/main/native/glhelper.cs`) with the C# compiler
+Each of these first compiles the small native helper (`app/src/main/native/glhelper.cs`) with the C# compiler
 that ships with Windows. The helper handles muting, focus, pausing and closing games.
 
-[ARCHITECTURE.md](ARCHITECTURE.md) explains how it works (in Italian).
+[app/ARCHITECTURE.md](app/ARCHITECTURE.md) explains how it works (in Italian).
 
 ## Privacy
 

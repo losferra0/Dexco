@@ -1,7 +1,7 @@
-node_modules/
-dist/
+app/node_modules/
+app/dist/
 # Local test pages (built from this PC's game library)
-test/
+app/test/
 .claude/
 # Built by build/make-helper.cmd (npm runs it before start, smoke and dist)
-src/main/native/glhelper.exe
+app/src/main/native/glhelper.exe
