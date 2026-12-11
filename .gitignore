@@ -6,7 +6,7 @@ app/test/
 # Built by build/make-helper.cmd (npm runs it before start, smoke and dist)
 app/src/main/native/glhelper.exe
 # Local notes for Claude
-CLAUDE.md
+/CLAUDE.md
 # Kept only on this PC
 website/
 app/ARCHITECTURE.md

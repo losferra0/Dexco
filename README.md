@@ -99,3 +99,6 @@ It connects to these services, and sends them only what each one needs:
 ## License
 
 [MIT](LICENSE)
+
+The screenshots are test images made with sample data. Game names and artwork shown in them belong to their
+respective owners and aren't covered by the MIT license.
