@@ -10,7 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { execFile } = require('child_process');
-const { scanDir, normalizePermissions, newPermissions } = require('./manifest');
+const { scanDir, normalizePermissions, newPermissions, samePermissions } = require('./manifest');
 const { pathAllowed, registryAllowed, sanitizeGames, makeLimiter } = require('./guard');
 const U = require('./hostUtil');
 const art = require('./art');
@@ -345,11 +345,13 @@ function list() {
   });
 }
 
-// Approves what the manifest asks for now and starts it.
-async function enable(id) {
+// Approves what the manifest asks for now and starts it. With `shown` (the set the user saw in the
+// consent dialog), refuses if the manifest asks for anything else by now.
+async function enable(id, { shown } = {}) {
   const pkg = scan().find((p) => p.id === id);
   if (!pkg || !pkg.ok) throw new Error('Integrazione non valida');
   const perms = normalizePermissions(pkg.manifest.permissions);
+  if (shown !== undefined && !samePermissions(shown, perms)) throw new Error('Permessi cambiati, riprova');
   saveConf(id, { enabled: true, approved: perms });
   await start(pkg, perms);
 }

@@ -54,7 +54,7 @@ contextBridge.exposeInMainWorld('launcher', {
   onThemeChanged: (cb) => { ipcRenderer.on('theme:changed', () => cb()); },
   // community integrations (Settings › Community) and their web panels
   integrationsList: () => ipcRenderer.invoke('integrations:list'), // [{ id, name, author, version, ok, error, errorParams, enabled, state, permissions }]
-  integrationEnable: (id) => ipcRenderer.invoke('integrations:enable', id), // approves what it asks for now, then starts it
+  integrationEnable: (id, shown) => ipcRenderer.invoke('integrations:enable', id, shown), // shown: the permissions the user approved; refused if they changed
   integrationDisable: (id) => ipcRenderer.invoke('integrations:disable', id),
   onIntegrations: (cb) => { ipcRenderer.on('integrations:changed', () => cb()); },
   panelsStatus: () => ipcRenderer.invoke('panels:status'), // [{ id, title, badge }]

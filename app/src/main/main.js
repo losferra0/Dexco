@@ -507,7 +507,8 @@ const integrationsChanged = () => win?.webContents.send('integrations:changed');
 // What Settings › Community shows: no manifest, no folders; permissions as [italianKey, params] lines.
 const integrationsList = () => integrations.list().map((i) => ({
   id: i.id, name: i.name, author: i.author, version: i.version, ok: i.ok, error: i.error, errorParams: i.errorParams,
-  enabled: i.enabled, state: i.state, permissions: i.ok ? describePermissions(i.pending || i.requested) : [],
+  // Consent always lists everything it asks for (a diff could hide what new files mean with launch: exe).
+  enabled: i.enabled, state: i.state, requested: i.ok ? i.requested : null, permissions: i.ok ? describePermissions(i.requested) : [],
 }));
 const discordSeen = () => BrowserWindow.getAllWindows().some((w) => discord.isShownIn(w) && w.isVisible() && w.isFocused());
 
@@ -601,7 +602,8 @@ function setupIpc() {
   ipcMain.handle('themes:list', () => listThemes());
   // Community: integrations, their panels, folders, the local endpoint.
   ipcMain.handle('integrations:list', () => integrationsList());
-  ipcMain.handle('integrations:enable', async (_e, id) => { await integrations.enable(String(id)); return integrationsList(); });
+  // `shown`: the permissions the consent dialog listed; anything else asked for meanwhile is refused.
+  ipcMain.handle('integrations:enable', async (_e, id, shown) => { await integrations.enable(String(id), { shown: shown ?? null }); return integrationsList(); });
   ipcMain.handle('integrations:disable', (_e, id) => { integrations.disable(String(id)); return integrationsList(); });
   ipcMain.handle('panels:status', () => panels.status());
   ipcMain.handle('panel:show', (e, id, b) => { const w = sender(e); return !!w && panels.show(w, String(id), b); });
@@ -780,6 +782,11 @@ async function smokeLanguage() {
   const consent = await win.webContents.executeJavaScript(`(async () => { const p = integrationOn(st.comm.ints.find((x) => x.id === 'sneaky'));
     const txt = $('ask-title').textContent + ' / ' + $('ask-text').textContent.replace(/\\n/g, ' '); answer(false); await p; return txt; })()`);
   console.log(`[smoke] consenso: ${consent}`);
+  const panelLine = await win.webContents.executeJavaScript("(st.comm.ints.find((x) => x.id === 'panel-demo')?.permissions || []).map(([k, p]) => t(k, p)).join(', ')");
+  console.log(`[smoke] consenso pannello: ${panelLine}`);
+  // The manifest asks for something other than what the dialog showed: refused.
+  const changed = await integrations.enable('sneaky', { shown: { notify: true } }).then(() => 'accettato', (e) => e.message);
+  console.log(`[smoke] permessi cambiati: ${changed}`);
 }
 
 // README screenshots (smoke run with DEXCO_SHOTS=<folder>): home, library, a game, settings, overlay, notifications.

@@ -128,7 +128,7 @@ L.discordStatus?.().then(discordBadge, () => {});
 // the same way as Discord.
 function panelItems(list) {
   o.panels = Array.isArray(list) ? list : [];
-  const cur = focused();
+  const cur = focused(), curId = cur?.dataset.act === 'panel' ? cur.dataset.id : null; // kept across the rebuild
   for (const b of $('menu').querySelectorAll('[data-act="panel"]')) b.remove();
   const after = $('menu').querySelector('[data-act="discord"]');
   after.after(...o.panels.map((p) => {
@@ -141,7 +141,13 @@ function panelItems(list) {
     return b;
   }));
   if (o.view === 'panel' && !o.panels.some((p) => p.id === o.panel)) closePanel(); // gone (disabled, failed)
-  if (o.info && cur) { const i = items().filter((b) => !b.hidden).indexOf(cur); focusItem(i >= 0 ? i : 0, true); }
+  if (o.info && cur) {
+    const list = items().filter((b) => !b.hidden);
+    let i = curId ? list.findIndex((b) => b.dataset.act === 'panel' && b.dataset.id === curId) : list.indexOf(cur);
+    if (i < 0) i = Math.min(o.i, list.length - 1); // its panel went away: stay near where it was
+    if (o.view === 'menu') focusItem(i, true);
+    else { o.i = i; list.forEach((b, k) => b.classList.toggle('focus', k === i)); } // a card (maybe a page) has the keyboard
+  }
 }
 function showPanel(id) {
   const p = o.panels.find((x) => x.id === id);

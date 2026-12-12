@@ -112,7 +112,11 @@ function describePermissions(p) {
   const out = [];
   if (p.notify) out.push(['Mostrare notifiche', {}]);
   if (p.games) out.push(['Aggiungere giochi alla libreria', {}]);
-  if (p.panel) out.push(['Aprire il pannello {title}', { title: p.panel.title || p.panel.url }]);
+  if (p.panel) {
+    let host = p.panel.url;
+    try { host = new URL(p.panel.url).host || p.panel.url; } catch { /* shown as written */ }
+    out.push(['Aprire il pannello {title} ({host})', { title: p.panel.title || host, host }]);
+  }
   for (const host of p.network) out.push(['Collegarsi a {host}', { host }]);
   for (const f of p.files) out.push(['Leggere i file in {path}', { path: f }]);
   for (const key of p.registry) out.push(['Leggere il registro in {key}', { key }]);
@@ -121,4 +125,14 @@ function describePermissions(p) {
   return out;
 }
 
-module.exports = { ID_RE, satisfies, readPackage, scanDir, normalizePermissions, newPermissions, describePermissions };
+// True when both sets ask for the same things (lists compared without regard to order).
+function samePermissions(a, b) {
+  const key = (p) => {
+    const n = normalizePermissions(p);
+    for (const k of ['network', 'files', 'registry', 'launch']) n[k] = [...n[k]].sort();
+    return JSON.stringify([n.notify, n.games, n.panel && [n.panel.url, n.panel.title], n.network, n.files, n.registry, n.launch]);
+  };
+  return key(a) === key(b);
+}
+
+module.exports = { ID_RE, satisfies, readPackage, scanDir, normalizePermissions, newPermissions, describePermissions, samePermissions };

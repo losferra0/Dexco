@@ -8,6 +8,8 @@
 const { WebContentsView, session, shell } = require('electron');
 const { panelUrlOk, navAllowed, externalOk, titleBadge } = require('./panelUtil');
 
+const EXTERNAL_GAP_MS = 3000; // browser links per panel
+
 let opts = { smoke: false, onChange() {} };
 const configured = new WeakSet(); // sessions with one-time listeners
 const panels = new Map(); // id -> { id, title, url, dir, view, titleBadge, badge (override or null) }
@@ -28,7 +30,15 @@ function ensure(p) {
   view.setBackgroundColor('#16171b');
   view.setBorderRadius?.(18);
   const wc = view.webContents;
-  const outside = (url) => { if (externalOk(url)) shell.openExternal(url); };
+  // A panel loads in the background: it may send the user to the browser only while it is on screen,
+  // and at most once every few seconds. Anything else is dropped.
+  const outside = (url) => {
+    if (!externalOk(url)) return;
+    const now = Date.now();
+    if (shown?.id !== p.id || now - p.lastExternal < EXTERNAL_GAP_MS) { console.log(`[panel:${p.id}] link esterno ignorato`); return; }
+    p.lastExternal = now;
+    shell.openExternal(url);
+  };
   wc.setWindowOpenHandler(({ url }) => { outside(url); return { action: 'deny' }; });
   const guard = (e, url) => { if (!navAllowed(url, p.url, { dir: p.dir })) { e.preventDefault(); outside(url); } };
   wc.on('will-navigate', guard);
@@ -82,7 +92,7 @@ function sync(list) {
   for (const [id, w] of want) {
     const p = panels.get(id);
     if (p) { if (p.title !== w.title) { p.title = w.title; diff = true; } continue; }
-    const n = { id, title: String(w.title || id), url: w.url, dir: w.dir || null, view: null, titleBadge: 0, badge: null };
+    const n = { id, title: String(w.title || id), url: w.url, dir: w.dir || null, view: null, titleBadge: 0, badge: null, lastExternal: 0 };
     panels.set(id, n);
     ensure(n);
     diff = true;

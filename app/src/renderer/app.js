@@ -777,7 +777,10 @@ L.onIntegrations?.(() => loadCommunity());
 async function integrationOn(i) {
   const lines = [...(i.permissions || []).map(([k, p]) => t(k, p)), t('Sapere quale gioco avvii')];
   if (!(await ask(t('Attivare {name}?', { name: i.name }), lines.map((l) => '• ' + l).join('\n'), t('Attiva')))) return;
-  try { await L.integrationEnable(i.id); } catch (e) { toast(t('Impossibile attivare {name}: {error}', { name: i.name, error: String(e?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '') })); }
+  try { await L.integrationEnable(i.id, i.requested); } catch (e) {
+    const err = String(e?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+    toast(t('Impossibile attivare {name}: {error}', { name: i.name, error: t(err) })); // main's reasons are DICT keys
+  }
   await loadCommunity();
 }
 async function integrationOff(i) {

@@ -266,11 +266,12 @@ const DICT = {
   // integration permissions, as shown before enabling one (manifest.js describePermissions)
   'Mostrare notifiche': ['Show notifications', 'Benachrichtigungen anzeigen', 'Afficher des notifications'],
   'Aggiungere giochi alla libreria': ['Add games to the library', 'Spiele zur Bibliothek hinzufügen', 'Ajouter des jeux à la bibliothèque'],
-  'Aprire il pannello {title}': ['Open the {title} panel', 'Das Panel {title} öffnen', 'Ouvrir le panneau {title}'],
+  'Aprire il pannello {title} ({host})': ['Open the {title} panel ({host})', 'Das Panel {title} öffnen ({host})', 'Ouvrir le panneau {title} ({host})'],
   'Collegarsi a {host}': ['Connect to {host}', 'Verbindung zu {host} herstellen', 'Se connecter à {host}'],
   'Leggere i file in {path}': ['Read files in {path}', 'Dateien in {path} lesen', 'Lire les fichiers dans {path}'],
   'Leggere il registro in {key}': ['Read the registry under {key}', 'Die Registrierung unter {key} lesen', 'Lire le registre sous {key}'],
   'Aprire link {scheme}:': ['Open {scheme}: links', '{scheme}:-Links öffnen', 'Ouvrir les liens {scheme}:'],
+  'Permessi cambiati, riprova': ['Permissions changed, try again', 'Berechtigungen geändert, versuche es erneut', 'Autorisations modifiées, réessaie'],
   'Sapere quale gioco avvii': ['Know which game you start', 'Wissen, welches Spiel du startest', 'Savoir quel jeu tu lances'],
   // Settings › Community
   'Community': ['Community', 'Community', 'Communauté'],

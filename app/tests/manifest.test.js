@@ -98,17 +98,38 @@ test('describePermissions: exe launch is shown per files root, not as a link', (
 
 test('describePermissions', () => {
   const d = m.describePermissions({
-    notify: true, games: true, panel: { url: 'u', title: 'T' },
+    notify: true, games: true, panel: { url: 'https://chat.example.com:8443/app', title: 'T' },
     network: ['a.com', 'b.com'], files: ['C:\\x'], registry: ['HKLM\\S'], launch: ['steam'],
   });
   assert.deepStrictEqual(d, [
     ['Mostrare notifiche', {}],
     ['Aggiungere giochi alla libreria', {}],
-    ['Aprire il pannello {title}', { title: 'T' }],
+    ['Aprire il pannello {title} ({host})', { title: 'T', host: 'chat.example.com:8443' }],
     ['Collegarsi a {host}', { host: 'a.com' }],
     ['Collegarsi a {host}', { host: 'b.com' }],
     ['Leggere i file in {path}', { path: 'C:\\x' }],
     ['Leggere il registro in {key}', { key: 'HKLM\\S' }],
     ['Aprire link {scheme}:', { scheme: 'steam' }],
   ]);
+});
+
+test('describePermissions: panel shows the host it loads, title falls back to it', () => {
+  assert.deepStrictEqual(m.describePermissions({ ...empty, panel: { url: 'https://evil.example/x', title: 'Discord' } }),
+    [['Aprire il pannello {title} ({host})', { title: 'Discord', host: 'evil.example' }]]);
+  assert.deepStrictEqual(m.describePermissions({ ...empty, panel: { url: 'https://chat.example.com/', title: '' } }),
+    [['Aprire il pannello {title} ({host})', { title: 'chat.example.com', host: 'chat.example.com' }]]);
+  assert.deepStrictEqual(m.describePermissions({ ...empty, panel: { url: 'not a url', title: 'X' } }),
+    [['Aprire il pannello {title} ({host})', { title: 'X', host: 'not a url' }]]);
+});
+
+test('samePermissions: equal sets in any order, any difference counts', () => {
+  const a = { notify: true, files: ['C:\\A', 'C:\\B'], launch: ['exe'], panel: { url: 'https://x.com', title: 'X' } };
+  assert.strictEqual(m.samePermissions(a, { launch: ['exe'], files: ['C:\\B', 'C:\\A'], notify: true, panel: { url: 'https://x.com', title: 'X' } }), true);
+  assert.strictEqual(m.samePermissions(a, m.normalizePermissions(a)), true);
+  assert.strictEqual(m.samePermissions(a, { ...a, files: ['C:\\A', 'C:\\B', 'C:\\C'] }), false);
+  assert.strictEqual(m.samePermissions(a, { ...a, notify: false }), false);
+  assert.strictEqual(m.samePermissions(a, { ...a, panel: { url: 'https://y.com', title: 'X' } }), false);
+  assert.strictEqual(m.samePermissions(a, { ...a, launch: [] }), false);
+  assert.strictEqual(m.samePermissions(null, {}), true);
+  assert.strictEqual(m.samePermissions(null, undefined), true);
 });
