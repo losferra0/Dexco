@@ -57,6 +57,14 @@ English (default), Italiano, Deutsch and Français. Change the language in Setti
 
 ![Settings](screenshots/settings.png)
 
+## Themes & integrations
+
+Anyone can make themes and integrations for Dexco and share them as plain folders. A theme restyles the interface;
+an integration is a small sandboxed script that can add games, show notifications or add a web panel, and asks for
+each permission before it runs. Dexco also has an optional local endpoint that other programs on your PC can use to
+show notifications. Everything is off until you turn it on in Settings › Community.
+See the [guide](docs/community.md) to make or install one.
+
 ## Install
 
 Download the latest installer from the [Releases page](https://github.com/losferra0/Dexco/releases/latest):
@@ -95,6 +103,10 @@ It connects to these services, and sends them only what each one needs:
 - **Epic Games** and **Discord**: only if you sign in to them in Settings › Accounts. You sign in on their own pages,
   and their tokens are stored encrypted on your PC (Windows DPAPI). Sign out in the same place.
 - **Medal**: talks to the Medal app on your own PC (localhost), if you have it installed.
+
+Themes and integrations add no connections of Dexco's own. An integration you turn on can contact only the domains
+it declares, which Dexco shows you before you enable it; a web panel loads the site the integration declares.
+The optional local notification endpoint listens only on 127.0.0.1 (your own PC), needs a token and is off by default.
 
 ## License
 

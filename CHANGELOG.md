@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 – 2026-12-12
+
+### Community themes & integrations
+- Install themes by copying a folder: they can change the colors, font and style of the launcher, overlay and notifications.
+- Install integrations the same way. They run in a sandbox, can add games, show notifications, read some files and add a web panel, and only with the permissions you approve. New ones start off; an update that asks for more is switched off until you approve it.
+- New **Community** page in Settings: open the folders, see each theme and integration with its state, enable them after seeing what they ask for.
+- Optional local notification endpoint (127.0.0.1, off by default, protected by a token) so other programs on your PC can show notifications in game.
+- Guide for authors: docs/community.md.
 
 ### Settings
 - New **Controller** page: swap A and B (also in the overlay), stick sensitivity.
