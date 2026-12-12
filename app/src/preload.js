@@ -52,6 +52,19 @@ contextBridge.exposeInMainWorld('launcher', {
   themesList: () => ipcRenderer.invoke('themes:list'), // community themes: Pkg[]
   themeCss: () => ipcRenderer.invoke('themes:css'), // CSS of the active community theme ('' if none)
   onThemeChanged: (cb) => { ipcRenderer.on('theme:changed', () => cb()); },
+  // community integrations (Settings › Community) and their web panels
+  integrationsList: () => ipcRenderer.invoke('integrations:list'), // [{ id, name, author, version, ok, error, errorParams, enabled, state, permissions }]
+  integrationEnable: (id) => ipcRenderer.invoke('integrations:enable', id), // approves what it asks for now, then starts it
+  integrationDisable: (id) => ipcRenderer.invoke('integrations:disable', id),
+  onIntegrations: (cb) => { ipcRenderer.on('integrations:changed', () => cb()); },
+  panelsStatus: () => ipcRenderer.invoke('panels:status'), // [{ id, title, badge }]
+  panelShow: (id, rect) => ipcRenderer.invoke('panel:show', id, rect),
+  panelBounds: (rect) => ipcRenderer.invoke('panel:bounds', rect),
+  panelHide: () => ipcRenderer.invoke('panel:hide'),
+  onPanels: (cb) => { ipcRenderer.on('panels:status', (_e, s) => cb(s)); },
+  openCommunityFolder: (kind) => ipcRenderer.invoke('community:openFolder', kind), // 'themes' | 'integrations'
+  openCommunityGuide: () => ipcRenderer.invoke('community:guide'),
+  localApiInfo: () => ipcRenderer.invoke('localApi:info'), // { enabled, running, port, token, error }
   appInfo: () => ipcRenderer.invoke('app:info'), // { version, electron, themes, dataDir }
   previewOverlay: (id) => ipcRenderer.invoke('preview:overlay', id),
   previewNotify: (id, delay) => ipcRenderer.invoke('preview:notify', id, delay),

@@ -16,13 +16,17 @@ const medal = require('./medal');
 const epicAccount = require('./epicAccount');
 const overlay = require('./overlay');
 const gamepad = require('./gamepad');
-const { scanDir } = require('./community/manifest');
+const { scanDir, describePermissions } = require('./community/manifest');
 const communityThemes = require('./community/themes');
 const localApi = require('./community/localApi');
 const integrations = require('./community/host');
+const panels = require('./community/panels');
+const { pathToFileURL } = require('url');
 const crypto = require('crypto');
 
 const OVERLAY_KEY = 'Alt+Shift+G'; // keyboard shortcut for the in-game overlay
+const COMMUNITY_GUIDE = 'https://github.com/losferra0/Dexco/blob/main/docs/community.md';
+const LOCAL_API_PORT = 47801; // localApi.js default
 
 const SMOKE = process.argv.includes('--smoke');
 // Data folder kept from before the rename to Dexco (games cache, settings, Epic/Discord logins).
@@ -490,6 +494,21 @@ function setupDiscord() {
     },
   });
 }
+// Integration panels: main keeps the views in step with the running integrations; Dexco's own windows
+// (launcher, overlay) get the list for their buttons and badges. Integration pages never get it.
+const ownWindows = () => BrowserWindow.getAllWindows().filter((w) => !integrations.isIntegration(w.webContents));
+function broadcastPanels() { const s = panels.status(); for (const w of ownWindows()) w.webContents.send('panels:status', s); }
+function syncPanels() {
+  const list = integrations.panels();
+  panels.sync(list);
+  for (const p of list) panels.setBadge(p.id, p.badge);
+}
+const integrationsChanged = () => win?.webContents.send('integrations:changed');
+// What Settings › Community shows: no manifest, no folders; permissions as [italianKey, params] lines.
+const integrationsList = () => integrations.list().map((i) => ({
+  id: i.id, name: i.name, author: i.author, version: i.version, ok: i.ok, error: i.error, errorParams: i.errorParams,
+  enabled: i.enabled, state: i.state, permissions: i.ok ? describePermissions(i.pending || i.requested) : [],
+}));
 const discordSeen = () => BrowserWindow.getAllWindows().some((w) => discord.isShownIn(w) && w.isVisible() && w.isFocused());
 
 function createWindow() {
@@ -580,8 +599,24 @@ function setupIpc() {
   ipcMain.handle('discord:hide', (e) => discord.hide(sender(e)));
   ipcMain.handle('discord:logout', () => discord.logout());
   ipcMain.handle('themes:list', () => listThemes());
+  // Community: integrations, their panels, folders, the local endpoint.
+  ipcMain.handle('integrations:list', () => integrationsList());
+  ipcMain.handle('integrations:enable', async (_e, id) => { await integrations.enable(String(id)); return integrationsList(); });
+  ipcMain.handle('integrations:disable', (_e, id) => { integrations.disable(String(id)); return integrationsList(); });
+  ipcMain.handle('panels:status', () => panels.status());
+  ipcMain.handle('panel:show', (e, id, b) => { const w = sender(e); return !!w && panels.show(w, String(id), b); });
+  ipcMain.handle('panel:bounds', (_e, b) => panels.setBounds(b));
+  ipcMain.handle('panel:hide', (e) => panels.hide(sender(e)));
+  ipcMain.handle('community:openFolder', (_e, kind) => (kind === 'themes' || kind === 'integrations') && shell.openPath(communityDir(kind)));
+  ipcMain.handle('community:guide', () => shell.openExternal(COMMUNITY_GUIDE));
+  // Port and token only while the endpoint is on; the last start error if it could not start.
+  ipcMain.handle('localApi:info', async () => {
+    await localApiBusy;
+    if (!settings.localApi) return { enabled: false, error: null };
+    return { enabled: true, running: !!localApiServer, port: localApiServer?.port || LOCAL_API_PORT, token: settings.localApiToken, error: localApiError };
+  });
   ipcMain.handle('themes:css', () => communityThemes.themeCss(activeTheme()));
-  ipcMain.handle('settings:set', (_e, patch) => {
+  ipcMain.handle('settings:set', async (_e, patch) => {
     settings = { ...settings, ...patch };
     writeJson('settings.json', settings);
     if ('lang' in patch) setLang(settings.lang);
@@ -589,7 +624,7 @@ function setupIpc() {
     applyAutostart();
     if ('fullscreen' in patch) win?.setFullScreen(!!settings.fullscreen);
     if ('theme' in patch || 'communityTheme' in patch) themeChanged();
-    if ('localApi' in patch) syncLocalApi();
+    if ('localApi' in patch) await syncLocalApi();
     return settings;
   });
 }
@@ -628,14 +663,6 @@ async function smoke() {
       const i = document.querySelectorAll('#ask-fields input'); i[0].value = '123'; i[1].value = 'sec';
       i[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return JSON.stringify(await p) + ' ' + i[1].type; })()`);
     console.log(`[smoke] dialogo campi: ${dlg}`);
-    // Language: with English (the default) no Italian text may be left on the main pages or in settings.
-    const left = await win.webContents.executeJavaScript(`(async () => {
-      const seen = new Set(), grab = () => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-        for (let n; (n = w.nextNode());) { const k = n.nodeValue.trim(); if (k && n.parentElement.offsetParent !== null) seen.add(k); } };
-      grab(); openSettings(); for (let i = 0; i < settingCats().length; i++) { sset.cat = i; drawSettings(); grab(); } closeSettings();
-      return LANG + ' ' + JSON.stringify([...seen].filter((k) => DICT[k] || /\\b(il|della|giochi|gioco|non|per|che|sono|ancora)\\b/i.test(k)));
-    })()`);
-    console.log(`[smoke] lingua, testi non tradotti: ${left}`);
     console.log(`[smoke] discord: mostrato=${discord.isShownIn(win)} frame=${frame} view=${JSON.stringify(win.contentView.children.at(-1)?.getBounds())}`);
   }
   await smokeCommunity();
@@ -674,6 +701,10 @@ async function smokeIntegrations() {
     if (main) fs.writeFileSync(path.join(root, id, 'main.js'), main);
   };
   make('bad-json', '{ "id": "bad-json", ', 'console.log("never")');
+  // A panel that is a local file (accepted in smoke runs only): its title gives the unread badge.
+  const demo = path.join(root, 'panel-demo', 'panel.html');
+  make('panel-demo', { permissions: { panel: { url: pathToFileURL(demo).href, title: 'Demo' } } }, '// panel only');
+  fs.writeFileSync(demo, '<title>(2) Demo</title>');
   make('looper', {}, 'while (true) {}');
   make('sneaky', { permissions: { files: ['%TEMP%'], registry: ['HKCU\\Software\\DexcoSmoke'] } }, String.raw`
     const out = (what, p) => p.then((v) => console.log('sneaky ' + what + ': RIUSCITO ' + String(v).slice(0, 60)), (e) => console.log('sneaky ' + what + ': rifiutato (' + e.message + ')'));
@@ -708,12 +739,47 @@ async function smokeIntegrations() {
     await toggleOverlay();
     await wait(800);
     const ow = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('overlay.html'));
-    ov = await ow?.webContents.executeJavaScript("document.body.classList.contains('on')");
+    ov = await ow?.webContents.executeJavaScript("document.body.classList.contains('on') + ' pannelli=' + [...document.querySelectorAll('[data-act=panel]')].map((b) => b.textContent).join(',')");
     overlay.hide();
     session = null;
   }
   console.log(`[smoke] reattiva: launcher=${pong} in ${Date.now() - t0} ms, overlay=${ov}`);
+  await smokePanel();
+  await smokeLanguage();
   integrations.stopAll();
+}
+
+// Panel of the panel-demo integration (a local file, smoke only): badge from its title, opened from the home.
+async function smokePanel() {
+  const js = (code) => win.webContents.executeJavaScript(code);
+  const badge = panels.status().find((p) => p.id === 'panel-demo')?.badge;
+  await js("topView() === 'discord' ? back() : null");
+  const btn = await js("[...document.querySelectorAll('.pn-btn')].map((b) => b.title + '=' + b.querySelector('.pn-badge').textContent).join(', ')");
+  await js("openPanel('panel-demo')");
+  await wait(1500);
+  const frame = await js('JSON.stringify(pnRect())');
+  console.log(`[smoke] pannello: mostrato=${panels.isShownIn(win)} frame=${frame} badge=${badge} pulsanti=${btn || 'nessuno'}`);
+  await js('back()');
+}
+
+// Language: with English (the default) no Italian text may be left on the main pages or in settings
+// (Community included, with the smoke's integrations listed). Words that are the same in English
+// ("Controller", "Community") are not left-overs.
+async function smokeLanguage() {
+  const left = await win.webContents.executeJavaScript(`(async () => {
+    await loadCommunity();
+    const seen = new Set(), grab = () => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let n; (n = w.nextNode());) { const k = n.nodeValue.trim(); if (k && n.parentElement.offsetParent !== null) seen.add(k); } };
+    grab(); openSettings(); await loadCommunity(); for (let i = 0; i < settingCats().length; i++) { sset.cat = i; drawSettings(); grab(); } closeSettings();
+    return LANG + ' ' + JSON.stringify([...seen].filter((k) => (DICT[k] && DICT[k][0] !== k) || /\\b(il|della|giochi|gioco|non|per|che|sono|ancora)\\b/i.test(k)));
+  })()`);
+  console.log(`[smoke] lingua, testi non tradotti: ${left}`);
+  const rows = await win.webContents.executeJavaScript("communityRows().map((r) => r.label + ' [' + (r.value || r.btn || (r.on ? 'on' : 'off')) + '] ' + (r.desc || '').replace(/\\n/g, ' / ')).join(' | ')");
+  console.log(`[smoke] community: ${rows}`);
+  // Consent dialog for an integration (cancelled: nothing changes).
+  const consent = await win.webContents.executeJavaScript(`(async () => { const p = integrationOn(st.comm.ints.find((x) => x.id === 'sneaky'));
+    const txt = $('ask-title').textContent + ' / ' + $('ask-text').textContent.replace(/\\n/g, ' '); answer(false); await p; return txt; })()`);
+  console.log(`[smoke] consenso: ${consent}`);
 }
 
 // README screenshots (smoke run with DEXCO_SHOTS=<folder>): home, library, a game, settings, overlay, notifications.
@@ -764,13 +830,15 @@ if (!app.requestSingleInstanceLock()) {
     ownStats = readJson('stats.json', {});
     games = readJson('games.json', []);
     setupIpc();
+    panels.init({ smoke: SMOKE, onChange: broadcastPanels });
     integrations.init({
       root: communityDir('integrations'), dataRoot: communityDir('integrations-data'), appVersion: app.getVersion(),
       getSettings: () => settings,
       saveSettings: (patch) => { settings = { ...settings, ...patch }; writeJson('settings.json', settings); },
       notify,
       onGamesChanged: integrationGamesChanged,
-      onPanelsChanged: () => win?.webContents.send('integrations:panels', integrations.panels()),
+      onPanelsChanged: syncPanels,
+      onChange: () => { syncPanels(); integrationsChanged(); }, // started, stopped or failed
       reserved: libraries.sources,
       // Never readable or launchable by an integration, whatever it declares: Dexco's own data.
       denyRoots: [app.getPath('userData'), path.dirname(communityDir('integrations'))],
@@ -783,13 +851,13 @@ if (!app.requestSingleInstanceLock()) {
     if (SMOKE) return smoke();
     console.log(`[app] avvio versione ${app.getVersion()}`);
     if (!globalShortcut.register(OVERLAY_KEY, toggleOverlay)) console.error('shortcut taken', OVERLAY_KEY);
-    // Pad input to the overlay while it is open; on the launcher's Discord page (Discord has the focus,
-    // so the page doesn't see the pad) B goes back.
+    // Pad input to the overlay while it is open; on the launcher's Discord or panel page (the web page has
+    // the focus, so the launcher doesn't see the pad) B goes back.
     gamepad.start({
       onToggle: toggleOverlay,
       onNav: (a) => {
         if (settings.swapAB && (a === 'ok' || a === 'back')) a = a === 'ok' ? 'back' : 'ok'; if (overlay.isOpen()) overlay.send(a); else if (a === 'back') win?.webContents.send('discord:back'); },
-      wantNav: () => overlay.isOpen() || (!!win && discord.isShownIn(win)),
+      wantNav: () => overlay.isOpen() || (!!win && (discord.isShownIn(win) || panels.isShownIn(win))),
     });
     setupDiscord();
     const startUpdater = () => updater.init((ch, data) => win?.webContents.send(ch, data));

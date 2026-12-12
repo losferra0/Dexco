@@ -40,7 +40,7 @@ function hide() {
   ow.webContents.send('overlay:close'); // the page plays its exit animation, then asks for 'overlay:hidden'
 }
 
-function hidden() { open = false; if (ow) require('./discord').hide(ow); ow?.hide(); }
+function hidden() { open = false; if (ow) { require('./discord').hide(ow); require('./community/panels').hide(ow); } ow?.hide(); }
 
 const send = (action) => ow?.webContents.send('overlay:nav', action);
 

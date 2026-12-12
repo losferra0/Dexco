@@ -255,7 +255,7 @@ kbd.g-y::before { content: var(--gy); }
 .srow:hover, .srow.focus { background: rgba(255,255,255,.06); }
 .srow.focus { outline-color: color-mix(in srgb, var(--accent) 70%, transparent); }
 .stext b { display: block; font-weight: 550; font-size: 1.05rem; }
-.stext small { display: block; margin-top: .2rem; color: var(--dim); font-size: .85rem; line-height: 1.35; overflow-wrap: anywhere; }
+.stext small { display: block; margin-top: .2rem; color: var(--dim); font-size: .85rem; line-height: 1.35; overflow-wrap: anywhere; white-space: pre-line; }
 .switch { position: relative; flex: 0 0 auto; width: 2.9rem; height: 1.65rem; border-radius: 99px; background: rgba(255,255,255,.18); transition: background .2s; }
 .switch::after { content: ''; position: absolute; top: .2rem; left: .2rem; width: 1.25rem; height: 1.25rem; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); transition: transform .25s var(--ease); }
 .switch.on { background: var(--accent); }
@@ -318,6 +318,23 @@ kbd.g-view::before { content: var(--gv); }
   box-shadow: 0 1.5rem 4rem rgba(0,0,0,.5), inset 0 0 0 1px rgba(255,255,255,.06); }
 #dc-wait { color: var(--dim); text-align: center; line-height: 1.6; }
 #dc-wait small { opacity: .8; }
+
+/* Integration panels: one round button each in the home header (initial + unread badge), and a page like Discord's */
+#pn-btns { display: flex; gap: .8rem; }
+#pn-btns:empty { display: none; }
+.pn-btn { position: relative; display: grid; place-items: center; width: 2.6rem; height: 2.6rem; padding: 0; border-radius: 50%; border: 0; cursor: pointer;
+  background: color-mix(in srgb, var(--accent) 30%, var(--bg)); box-shadow: 0 .4rem 1.2rem rgba(0,0,0,.3); outline: 2px solid transparent; outline-offset: 3px; transition: transform .2s var(--ease), outline-color .2s; }
+.pn-btn:hover, .pn-btn.focus { transform: scale(1.08); }
+.pn-btn.focus { outline-color: var(--fg); }
+.pn-ico { font-weight: 700; font-size: 1.1rem; text-transform: uppercase; }
+.pn-badge { position: absolute; top: -.25rem; right: -.25rem; min-width: 1.15rem; height: 1.15rem; padding: 0 .3rem; border-radius: 99px; background: #f23f43; color: #fff;
+  font-size: .7rem; font-weight: 700; line-height: 1.15rem; text-align: center; box-shadow: 0 0 0 2px var(--bg); }
+.pn-badge[hidden] { display: none; }
+#panel { z-index: 7; background: radial-gradient(ellipse 70% 60% at 15% 0%, color-mix(in srgb, var(--accent) 22%, transparent), transparent), var(--bg); }
+#panel .pn-ico { display: grid; place-items: center; width: 1.9rem; height: 1.9rem; border-radius: 50%; background: color-mix(in srgb, var(--accent) 30%, var(--bg)); font-size: 1rem; }
+#pn-frame { flex: 1; min-height: 0; margin: .4rem var(--pad) 1.6rem; border-radius: 18px; background: #16171b; display: grid; place-items: center;
+  box-shadow: 0 1.5rem 4rem rgba(0,0,0,.5), inset 0 0 0 1px rgba(255,255,255,.06); }
+#pn-wait { color: var(--dim); }
 
 /* Start-up animation: the logo's three cards fan out, the play mark pops, the name appears, then it opens onto home */
 #intro { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; align-content: center; gap: 2.4rem; background: #07060d; overflow: hidden; }

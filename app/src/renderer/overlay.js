@@ -4,7 +4,7 @@
 const $ = (id) => document.getElementById(id);
 const L = window.launcher;
 const body = document.body;
-const o = { info: null, view: 'menu', i: 0, a: 0, c: 0, m: 0, vol: null, closing: false };
+const o = { info: null, view: 'menu', i: 0, a: 0, c: 0, m: 0, vol: null, closing: false, panel: null, panels: [] };
 const items = () => [...$('menu').children];
 const achs = () => [...$('o-ach-list').querySelectorAll('.ach')];
 const btns = () => [...$('confirm').querySelectorAll('.btn')];
@@ -32,8 +32,8 @@ function hideSide(e, down) {
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 function showSide(e) { e.getAnimations().forEach((a) => a.cancel()); delete e.dataset.leaving; e.hidden = false; }
 function resetSides() {
-  L.discordHide?.();
-  for (const e of [$('ach'), $('media'), $('dc')]) { e.getAnimations().forEach((a) => a.cancel()); delete e.dataset.leaving; e.hidden = true; }
+  L.discordHide?.(); L.panelHide?.(); o.panel = null;
+  for (const e of [$('ach'), $('media'), $('dc'), $('pn')]) { e.getAnimations().forEach((a) => a.cancel()); delete e.dataset.leaving; e.hidden = true; }
 }
 
 function open(info) {
@@ -74,8 +74,8 @@ function close() {
   o.closing = true;
   sfx('back');
   body.classList.remove('on');
-  L.discordHide?.(); // native view: gone at once, its card dematerializes
-  hideSide($('ach'), true); hideSide($('media'), true); hideSide($('dc'), true); $('confirm').hidden = true;
+  L.discordHide?.(); L.panelHide?.(); // native views: gone at once, their cards dematerialize
+  hideSide($('ach'), true); hideSide($('media'), true); hideSide($('dc'), true); hideSide($('pn'), true); $('confirm').hidden = true;
   $('viewer').hidden = true; $('viewer').replaceChildren(); // stops a playing clip
   setTimeout(() => L.overlayHidden(), 380); // after the slide-out
 }
@@ -88,19 +88,21 @@ function focusItem(i, quiet) {
   list.forEach((b, k) => b.classList.toggle('focus', k === i));
   list[i].focus({ preventScroll: true });
 }
-function choose(act) {
+function choose(act, id) {
   if (act === 'resume') return L.resumeGame(); // also brings the game back when the launcher is in front
   if (act === 'library') { sfx('ok'); return L.toLibrary(); }
   // One side card at a time (with the mouse another menu item can be clicked while one is open).
-  const SIDE = { ach: 'ach', media: 'media', discord: 'dc' };
+  const SIDE = { ach: 'ach', media: 'media', discord: 'dc', panel: 'pn' };
   if (SIDE[act]) {
-    for (const [k, id] of Object.entries(SIDE)) {
-      if (k === act || $(id).hidden) continue;
+    if (o.view === act && (act !== 'panel' || o.panel === id)) return; // already open
+    for (const [k, side] of Object.entries(SIDE)) {
+      if ($(side).hidden || (k === act && k !== 'panel')) continue;
       if (k === 'discord') L.discordHide?.();
-      hideSide($(id)); $('viewer').hidden = true; $('viewer').replaceChildren();
+      if (k === 'panel') { L.panelHide?.(); o.panel = null; }
+      if (k !== act) hideSide($(side));
+      $('viewer').hidden = true; $('viewer').replaceChildren();
     }
-    if (o.view === act) return; // already open
-    return act === 'ach' ? showAch() : act === 'media' ? showMedia() : showDiscord();
+    return act === 'ach' ? showAch() : act === 'media' ? showMedia() : act === 'panel' ? showPanel(id) : showDiscord();
   }
   if (act === 'volume') return;
   if (act === 'close') { sfx('ok'); o.view = 'confirm'; $('c-title').textContent = `Chiudere ${o.info.title}?`; $('confirm').hidden = false; focusBtn(0, true); }
@@ -121,6 +123,42 @@ function closeDiscord() { sfx('back'); L.discordHide?.(); hideSide($('dc')); o.v
 function discordBadge(s) { const n = s?.unread || 0; $('o-dc').hidden = !n; $('o-dc').textContent = n > 9 ? '9+' : String(n); }
 L.onDiscord?.((type, data) => { if (type === 'status') discordBadge(data); });
 L.discordStatus?.().then(discordBadge, () => {});
+
+// Integration panels: one menu item each (after Discord), with its unread badge; the page opens in a card
+// the same way as Discord.
+function panelItems(list) {
+  o.panels = Array.isArray(list) ? list : [];
+  const cur = focused();
+  for (const b of $('menu').querySelectorAll('[data-act="panel"]')) b.remove();
+  const after = $('menu').querySelector('[data-act="discord"]');
+  after.after(...o.panels.map((p) => {
+    const b = el('button', 'item');
+    b.dataset.act = 'panel'; b.dataset.id = p.id;
+    b.append(el('i', 'ico pn-ico', [...p.title][0] || '?'), document.createTextNode(p.title));
+    const n = el('span', 'val dc-n', p.badge > 9 ? '9+' : String(p.badge || ''));
+    n.hidden = !p.badge;
+    b.append(n);
+    return b;
+  }));
+  if (o.view === 'panel' && !o.panels.some((p) => p.id === o.panel)) closePanel(); // gone (disabled, failed)
+  if (o.info && cur) { const i = items().filter((b) => !b.hidden).indexOf(cur); focusItem(i >= 0 ? i : 0, true); }
+}
+function showPanel(id) {
+  const p = o.panels.find((x) => x.id === id);
+  if (!p) return;
+  sfx('ok');
+  o.view = 'panel'; o.panel = id;
+  $('pn-title').textContent = p.title;
+  showSide($('pn'));
+  setTimeout(() => {
+    if (o.view !== 'panel' || o.panel !== id || o.closing) return;
+    const r = $('pn-frame').getBoundingClientRect();
+    L.panelShow?.(id, { x: r.left, y: r.top, width: r.width, height: r.height });
+  }, 430);
+}
+function closePanel() { sfx('back'); L.panelHide?.(); hideSide($('pn')); o.view = 'menu'; o.panel = null; focusItem(o.i, true); }
+L.onPanels?.(panelItems);
+L.panelsStatus?.().then(panelItems, () => {});
 
 async function showAch() {
   sfx('ok');
@@ -258,6 +296,8 @@ function act(a) {
     else if (a === 'back') closeMedia();
   } else if (o.view === 'discord') {
     if (a === 'back' || a === 'left') closeDiscord(); // pad only: the keyboard is Discord's
+  } else if (o.view === 'panel') {
+    if (a === 'back' || a === 'left') closePanel(); // pad only: the keyboard is the page's
   } else if (o.view === 'ach') {
     if (a === 'up' || a === 'down') focusAch(o.a + (a === 'up' ? -1 : 1));
     else if (a === 'back' || a === 'left') { sfx('back'); hideSide($('ach')); o.view = 'menu'; focusItem(o.i, true); }
@@ -265,7 +305,7 @@ function act(a) {
     const cur = focused()?.dataset.act;
     if (a === 'up' || a === 'down') focusItem(o.i + (a === 'up' ? -1 : 1));
     else if ((a === 'left' || a === 'right') && cur === 'volume') changeVol(a === 'left' ? -10 : 10);
-    else if (a === 'ok' || (a === 'right' && (cur === 'ach' || cur === 'media' || cur === 'discord'))) choose(cur);
+    else if (a === 'ok' || (a === 'right' && (cur === 'ach' || cur === 'media' || cur === 'discord' || cur === 'panel'))) choose(cur, focused()?.dataset.id);
     else if (a === 'back') L.overlayHide();
   }
 }
@@ -286,7 +326,7 @@ $('menu').addEventListener('click', (e) => {
   if (d) { e.stopPropagation(); changeVol(Number(d)); }
 }, true);
 $('menu').addEventListener('wheel', (e) => { if (e.target.closest('[data-act="volume"]')) changeVol(e.deltaY < 0 ? 10 : -10); }, { passive: true });
-$('menu').addEventListener('click', (e) => { if (e.target.closest('.arr')) return; const b = e.target.closest('.item'); if (b && o.view !== 'confirm') { o.i = items().filter((x) => !x.hidden).indexOf(b); choose(b.dataset.act); } });
+$('menu').addEventListener('click', (e) => { if (e.target.closest('.arr')) return; const b = e.target.closest('.item'); if (b && o.view !== 'confirm') { o.i = items().filter((x) => !x.hidden).indexOf(b); choose(b.dataset.act, b.dataset.id); } });
 $('menu').addEventListener('mouseover', (e) => { const b = e.target.closest('.item'); if (b && o.view === 'menu') focusItem(items().filter((x) => !x.hidden).indexOf(b), true); });
 $('confirm').addEventListener('click', (e) => { const b = e.target.closest('.btn'); if (b) confirmed(b.dataset.c === 'yes'); else if (e.target === $('confirm')) confirmed(false); });
 $('scrim').addEventListener('click', () => { if (o.view === 'menu') L.overlayHide(); });

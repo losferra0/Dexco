@@ -16,9 +16,13 @@ const st = {
   playing: null, // { id, title } of the game left running while the launcher is in front
   ask: null,
   settings: {},
+  panels: [], // integration panels: [{ id, title, badge }]
+  panel: null, // id of the panel page open
+  top: -1, // focused panel button in the home header (controller), -1 when on the row
+  comm: { ints: [], api: {} }, // Settings › Community: integrations and the local endpoint
 };
 const topView = () => st.stack[st.stack.length - 1];
-const VIEW_EL = { main: 'home', library: 'library', detail: 'detail', discord: 'discord' };
+const VIEW_EL = { main: 'home', library: 'library', detail: 'detail', discord: 'discord', panel: 'panel' };
 
 // ---------- helpers ----------
 function hue(str) { let h = 0; for (const c of str) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h) % 360; }
@@ -97,6 +101,7 @@ function renderHome() {
 }
 
 function homeFocus(i, instant) {
+  if (st.top >= 0) topFocus(-1);
   const items = $('row').children;
   i = clamp(i, items.length);
   if (!instant && i !== st.hIdx) sfx('move');
@@ -372,6 +377,7 @@ async function back() {
   sfx('back');
   const view = st.stack.pop();
   if (view === 'discord') L.discordHide(); // a native view: it can't take part in the animation
+  if (view === 'panel') { L.panelHide?.(); st.panel = null; }
   const page = $(VIEW_EL[view]), under = $(VIEW_EL[topView()]);
   if (topView() === 'main') homeFocus(st.hIdx, true); else if (topView() === 'library') libFocus(st.lIdx, true);
   st.busy = true;
@@ -635,6 +641,7 @@ const SICON = {
   sound: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
   account: '<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c.8-3.6 3.8-5.5 7.5-5.5s6.7 1.9 7.5 5.5"/>',
   info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8v.4"/>',
+  community: '<path d="M9.5 4.5h5v3a2.5 2.5 0 0 1-5 0zM4.5 14.5h5v3a2.5 2.5 0 0 1-5 0zM14.5 14.5h5v3a2.5 2.5 0 0 1-5 0zM12 10v2.5M7 14.5v-2h10v2"/>',
 };
 const REFRESH_STEPS = [5, 10, 15, 30, 60];
 const MEDAL_KEYS = ['', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12', 'Alt+F8', 'Alt+F9', 'Alt+F10', 'Ctrl+F8', 'Ctrl+F9'];
@@ -721,6 +728,7 @@ function settingCats() {
       discordRpcRow(),
       { type: 'info', label: 'Steam, Xbox, EA, Ubisoft', desc: t('Letti dal PC, nessun accesso richiesto.'), value: t('Automatico') },
     ] },
+    { id: 'community', label: t('Community'), rows: communityRows },
     { id: 'info', label: t('Informazioni'), rows: () => [
       { type: 'info', label: 'Dexco', value: appInfo.version ? t('versione {v}', { v: appInfo.version }) : '' },
       { type: 'action', label: t('Controlla aggiornamenti'), desc: t('Cerca subito una nuova versione su GitHub.'), btn: t('Controlla'), run: () => { upd.manual = true; L.updateCheck(); } },
@@ -729,6 +737,54 @@ function settingCats() {
     ] },
   ];
 }
+// Settings › Community: folders, themes, integrations (with consent), the local endpoint, the guide.
+// The lists come from main (loadCommunity); themes are the ones the Aspetto category uses too.
+const reason = (x) => t(x.error || '', x.errorParams || undefined);
+function communityRows() {
+  const s = st.settings, api = st.comm.api || {};
+  const INT_STATE = { off: t('Disattivata'), running: t('In funzione'), 'needs-approval': t('Chiede nuovi permessi: riattivala per approvarli') };
+  const themes = ctPkgs.map((p) => ({ type: 'info', label: p.name, desc: [t('Tema'), p.author, p.version && t('versione {v}', { v: p.version })].filter(Boolean).join(' · '),
+    value: p.ok ? 'OK' : t('Non valido: {reason}', { reason: reason(p) }) }));
+  const ints = st.comm.ints.map((i) => {
+    const desc = [t('Integrazione'), i.author, i.version && t('versione {v}', { v: i.version })].filter(Boolean).join(' · ');
+    if (!i.ok) return { type: 'info', label: i.name, desc, value: t('Non valida: {reason}', { reason: reason(i) }) };
+    const state = i.state === 'error' ? t('In errore: {reason}', { reason: reason(i) }) : INT_STATE[i.state] || i.state;
+    const on = i.state === 'running' || i.state === 'error';
+    return { type: 'action', label: i.name, desc: `${desc}\n${state}`, btn: on ? t('Disattiva') : t('Attiva'), danger: on,
+      run: () => (on ? integrationOff(i) : integrationOn(i)) };
+  });
+  let apiDesc = t('Le app e gli script sul PC possono mandarti notifiche (solo da 127.0.0.1).');
+  if (s.localApi && api.enabled) apiDesc = t('Porta {port} · token {token}', { port: api.port, token: api.token }) + (api.error ? '\n' + t('Non avviato: {error}', { error: api.error }) : '');
+  return [
+    { type: 'action', label: t('Apri cartella temi'), desc: t('Copia qui la cartella di un tema.'), btn: t('Apri'), run: () => L.openCommunityFolder('themes') },
+    { type: 'action', label: t('Apri cartella integrazioni'), desc: t('Copia qui la cartella di un’integrazione, poi attivala qui sotto.'), btn: t('Apri'), run: () => L.openCommunityFolder('integrations') },
+    ...(themes.length ? themes : [{ type: 'info', label: t('Temi'), value: t('Nessun tema installato') }]),
+    ...(ints.length ? ints : [{ type: 'info', label: t('Integrazioni'), value: t('Nessuna integrazione installata') }]),
+    { type: 'toggle', label: t('Notifiche da altre app'), desc: apiDesc, on: !!s.localApi,
+      set: async (v) => { await save({ localApi: v }); await loadCommunity(); } },
+    { type: 'action', label: t('Guida per creare temi e integrazioni'), desc: t('Si apre nel browser, su GitHub.'), btn: t('Apri'), run: () => L.openCommunityGuide() },
+  ];
+}
+async function loadCommunity() {
+  try {
+    const [ints, api] = await Promise.all([L.integrationsList(), L.localApiInfo(), ctRefresh()]);
+    st.comm = { ints: ints || [], api: api || {} };
+  } catch { /* keep what was shown */ }
+  if (topView() === 'settings') drawSettings();
+}
+L.onIntegrations?.(() => loadCommunity());
+// Consent: the permissions in plain words (plus the game events every integration gets); enabled only on yes.
+async function integrationOn(i) {
+  const lines = [...(i.permissions || []).map(([k, p]) => t(k, p)), t('Sapere quale gioco avvii')];
+  if (!(await ask(t('Attivare {name}?', { name: i.name }), lines.map((l) => '• ' + l).join('\n'), t('Attiva')))) return;
+  try { await L.integrationEnable(i.id); } catch (e) { toast(t('Impossibile attivare {name}: {error}', { name: i.name, error: String(e?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '') })); }
+  await loadCommunity();
+}
+async function integrationOff(i) {
+  try { await L.integrationDisable(i.id); } catch { /* shown as it is */ }
+  await loadCommunity();
+}
+
 // Detailed Discord notifications: needs the user's own Discord application (client id + secret).
 function discordRpcRow() {
   const r = st.discord?.rpc || {};
@@ -873,6 +929,7 @@ async function openSettings() {
   st.stack.push('settings'); sset.row = 0; sset.pane = 'rows'; $('settings').hidden = false;
   drawSettings();
   try { st.settings = await L.getSettings(); st.epic = await L.epicStatus?.(); drawSettings(); } catch { /* keep defaults shown */ }
+  loadCommunity();
 }
 function closeSettings() {
   sfx('back');
@@ -899,6 +956,7 @@ function act(a) {
   const v = topView();
   if (v === 'settings') return settingsAct(a);
   if (v === 'discord') { if (a === 'back' || a === 'discord') back(); return; } // Discord has the keyboard; this is the pad
+  if (v === 'panel') { if (a === 'back') back(); return; } // same for integration panels
   if (a === 'discord') return openDiscord();
   if (a === 'settings') return openSettings();
   if (a === 'refresh') return refresh();
@@ -932,7 +990,14 @@ function act(a) {
     else if (a === 'back') { if (st.query) closeSearch(true); else back(); }
     return;
   }
-  // main
+  // main: up reaches the panel buttons in the header (when there are any), down goes back to the row
+  if (st.top >= 0) {
+    if (a === 'left' || a === 'right') topFocus(st.top + (a === 'left' ? -1 : 1));
+    else if (a === 'ok') { const p = st.panels[st.top]; topFocus(-1); if (p) openPanel(p.id); }
+    else if (a === 'down' || a === 'back') { topFocus(-1); homeFocus(st.hIdx); }
+    return;
+  }
+  if (a === 'up' && st.panels.length) { sfx('move'); topFocus(0); return; }
   if (a === 'left' || a === 'right') homeFocus(st.hIdx + (a === 'left' ? -1 : 1));
   else if (a === 'ok') { const c = $('row').children[st.hIdx]; if (c?.dataset.lib) openLibrary(); else openDetail(st.home[st.hIdx]); }
   else if (a === 'back' && body.dataset.input === 'kb') openSettings();
@@ -1149,9 +1214,50 @@ function discordStatus(s) {
 }
 L.onDiscord?.((type, data) => {
   if (type === 'status') discordStatus(data);
-  else if (type === 'back' && topView() === 'discord') back();
+  else if (type === 'back' && (topView() === 'discord' || topView() === 'panel')) back(); // main's pad reader, while the page has the focus
 });
 L.discordStatus?.().then(discordStatus, () => {});
+
+// ---------- integration panels ----------
+// Like Discord: the integration's web page in a native view main lays over #pn-frame.
+const pnRect = () => { const r = $('pn-frame').getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height }; };
+async function openPanel(id) {
+  const p = st.panels.find((x) => x.id === id);
+  if (!p || st.busy || !['main', 'library', 'detail'].includes(topView())) return;
+  st.panel = id;
+  $('pn-title').textContent = p.title;
+  $('pn-ico').textContent = [...p.title][0] || '?';
+  $('panel').hidden = false;
+  await openView('panel');
+  if (topView() === 'panel' && st.panel === id) await L.panelShow(id, pnRect());
+}
+new ResizeObserver(() => { if (topView() === 'panel' && !st.busy) L.panelBounds?.(pnRect()); }).observe($('pn-frame'));
+function topFocus(i) {
+  const b = [...$('pn-btns').children];
+  st.top = i < 0 || !b.length ? -1 : clamp(i, b.length);
+  b.forEach((x, k) => x.classList.toggle('focus', k === st.top));
+  if (st.top >= 0) { $('row').children[st.hIdx]?.classList.remove('focus'); b[st.top].focus({ preventScroll: true }); }
+}
+function panelsStatus(list) {
+  st.panels = Array.isArray(list) ? list : [];
+  $('pn-btns').replaceChildren(...st.panels.map((p) => {
+    const b = el('button', 'pn-btn');
+    b.tabIndex = -1;
+    b.title = p.badge ? t('{title} · {n} non letti', { title: p.title, n: p.badge }) : p.title;
+    b.setAttribute('aria-label', b.title);
+    b.append(el('span', 'pn-ico', [...p.title][0] || '?'));
+    const n = el('b', 'pn-badge', p.badge > 9 ? '9+' : String(p.badge || ''));
+    n.hidden = !p.badge;
+    b.append(n);
+    b.onclick = () => openPanel(p.id);
+    return b;
+  }));
+  if (st.top >= 0) topFocus(st.top);
+  // The integration went away (disabled, failed) while its page was open.
+  if (topView() === 'panel' && !st.panels.some((p) => p.id === st.panel)) back();
+}
+L.onPanels?.(panelsStatus);
+L.panelsStatus?.().then(panelsStatus, () => {});
 
 // ---------- updates ----------
 // Main checks GitHub at start; a new version is offered once the start-up animation is over.

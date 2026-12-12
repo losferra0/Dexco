@@ -113,3 +113,7 @@ body.on #panel { opacity: 1; transform: none; }
 #dc-frame { flex: 1; min-height: 0; border-radius: 16px; background: #1a1b1e; display: grid; place-items: center; text-align: center; }
 .dc-n { margin-left: auto; min-width: 1.4rem; padding: 0 .45rem; border-radius: 99px; background: #f23f43; color: #fff; font-size: .8rem; font-weight: 700; text-align: center; }
 .dc-n[hidden] { display: none; }
+/* Integration panels: same card as Discord, the integration's page fills #pn-frame */
+#pn.side { width: min(64rem, calc(100vw - var(--w) - 2 * var(--m) - 1.2rem)); padding-bottom: 1.4rem; }
+#pn-frame { flex: 1; min-height: 0; border-radius: 16px; background: #16171b; display: grid; place-items: center; text-align: center; }
+.item .pn-ico { display: inline-grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--accent) 35%, transparent); font-size: .8rem; font-weight: 700; font-style: normal; text-transform: uppercase; }

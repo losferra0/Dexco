@@ -75,7 +75,7 @@ function setupSession(ses, rt) {
 
 async function start(pkg, perms) {
   stop(pkg.id);
-  const rt = { id: pkg.id, pkg, perms, state: 'running', error: null, errorParams: null, games: [], badge: 0, logs: 0, inflight: 0, artState: {}, gamesSeq: 0, gamesNext: 0, t0: Date.now(), lastSeen: Date.now() };
+  const rt = { id: pkg.id, pkg, perms, state: 'running', error: null, errorParams: null, games: [], badge: null, logs: 0, inflight: 0, artState: {}, gamesSeq: 0, gamesNext: 0, t0: Date.now(), lastSeen: Date.now() };
   running.set(pkg.id, rt);
   let main = null;
   try { main = pathAllowed(path.join(pkg.dir, pkg.manifest.main), [pkg.dir]); if (main && !fs.statSync(main).isFile()) main = null; } catch { main = null; }
@@ -364,7 +364,7 @@ const games = () => [...running.values()].filter((rt) => rt.state === 'running')
 
 const panels = () => [...running.values()]
   .filter((rt) => rt.state === 'running' && rt.perms.panel)
-  .map((rt) => ({ id: rt.id, title: rt.perms.panel.title || rt.pkg.name, url: rt.perms.panel.url, badge: rt.badge }));
+  .map((rt) => ({ id: rt.id, title: rt.perms.panel.title || rt.pkg.name, url: rt.perms.panel.url, dir: rt.pkg.dir, badge: rt.badge })); // badge: null until panel.badge is called
 
 function gameEvent({ id, title, state }) {
   if (state !== 'start' && state !== 'stop') return;
