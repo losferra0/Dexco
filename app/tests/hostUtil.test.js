@@ -144,7 +144,9 @@ test('sizeOver: hostile shapes cost little (sparse arrays, typed arrays, wide ob
   const wide = {}; for (let i = 0; i < 300000; i++) wide['k' + i] = 1;
   const t1 = Date.now();
   assert.strictEqual(U.sizeOver(wide), true);
-  assert.ok(Date.now() - t1 < 100, `wide object took ${Date.now() - t1} ms`);
+  // V8 builds the full key list for for...in before the first key, so this cost scales with the message (whose
+  // size IPC already limits), not with the budget: only a loose bound here.
+  assert.ok(Date.now() - t1 < 1000, `wide object took ${Date.now() - t1} ms`);
 });
 
 test('makeBucket: burst, refill, per key', () => {
