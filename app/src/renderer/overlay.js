@@ -87,6 +87,7 @@ function focusItem(i, quiet) {
   o.i = i;
   list.forEach((b, k) => b.classList.toggle('focus', k === i));
   list[i].focus({ preventScroll: true });
+  list[i].scrollIntoView({ block: 'nearest' }); // the menu scrolls when it is taller than the card
 }
 function choose(act, id) {
   if (act === 'resume') return L.resumeGame(); // also brings the game back when the launcher is in front

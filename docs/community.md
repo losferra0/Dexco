@@ -53,6 +53,12 @@ Colors accept `#rgb`, `#rrggbb` (and 4/8-digit hex), a color name, or `rgb()/rgb
 
 These are the variables Dexco commits to keeping: `--accent`, `--bg`, `--fg`, `--dim`, `--card-w`, `--gap`, `--pad`, `--banner-h`, `--font`. Class names and the page structure can change between versions, so prefer overriding variables and keep selectors few.
 
+The same stylesheet is loaded in three pages: the launcher, the in-game overlay and the notifications. The overlay and the notifications are transparent windows drawn over your game, so a rule such as `body { background: ... }` would cover the game. To style one page only, start the selector with `html[data-page="launcher"]`, `html[data-page="overlay"]` or `html[data-page="notify"]` (stable too):
+
+```css
+html[data-page="launcher"] body { background-image: url(img/embers.svg); background-size: cover; }
+```
+
 ### What the CSS may do (sanitizer)
 
 Your CSS is cleaned before it is applied, so a theme cannot call out to the network:

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- In-game menu: with many entries (Discord, integration panels) the game picture shrinks so every entry fits; "Close game" no longer runs into the clock.
+- Themes can style one page only with `html[data-page="launcher" | "overlay" | "notify"]`, so a background meant for the launcher doesn't cover the game.
+
 ## 0.2.0 – 2026-12-12
 
 ### Community themes & integrations

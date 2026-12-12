@@ -22,14 +22,14 @@ body.nocursor, body.nocursor * { cursor: none !important; }
 body.on #scrim { opacity: 1; }
 body.on #panel { opacity: 1; transform: none; }
 
-#art { position: relative; height: 13rem; flex: 0 0 auto; }
+#art { position: relative; height: 13rem; flex: 0 1 auto; min-height: 7rem; } /* gives up height first when the menu is long */
 #art-bg { position: absolute; inset: 0; background: center 20% / cover no-repeat; -webkit-mask-image: linear-gradient(to bottom, #000 40%, transparent); }
 #o-title { position: absolute; left: 1.8rem; right: 1.8rem; bottom: .4rem; margin: 0; font-size: 2rem; font-weight: 650; line-height: 1.1; text-shadow: 0 2px 16px rgba(0,0,0,.6); }
 #o-title img { max-height: 6rem; max-width: 100%; display: block; filter: drop-shadow(0 4px 16px rgba(0,0,0,.5)); }
 #o-session { margin: .8rem 1.8rem 1.4rem; color: var(--dim); font-size: .95rem; }
 #o-session b { color: var(--fg); font-weight: 600; }
 
-#menu { display: flex; flex-direction: column; gap: .25rem; padding: 0 .9rem; min-height: 0; }
+#menu { display: flex; flex-direction: column; gap: .25rem; padding: 0 .9rem; min-height: 0; flex-shrink: .001; overflow-y: auto; scrollbar-width: none; } /* many items (Discord, panels): scroll instead of running into the clock */
 .item {
   display: flex; align-items: center; gap: 1rem; width: 100%; padding: .9rem 1rem; border: 0; border-radius: 10px;
   background: none; font-size: 1.2rem; font-weight: 500; text-align: left; cursor: pointer; outline: none;
@@ -40,7 +40,7 @@ body.on #panel { opacity: 1; transform: none; }
 .item .val { margin-left: auto; color: var(--dim); font-size: 1rem; font-weight: 400; }
 .item.focus { background: color-mix(in srgb, var(--accent) 22%, transparent); transform: translateX(.3rem); }
 .item.danger.focus { background: rgba(214, 64, 56, .28); }
-#o-clock { margin-top: auto; padding: 1rem 1.8rem 1.3rem; color: var(--dim); font-variant-numeric: tabular-nums; }
+#o-clock { flex: 0 0 auto; margin-top: auto; padding: 1rem 1.8rem 1.3rem; color: var(--dim); font-variant-numeric: tabular-nums; }
 
 /* Achievements: second panel next to the menu */
 #ach, .side {
