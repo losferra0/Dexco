@@ -123,7 +123,8 @@ function syncLocalApi() {
 }
 
 function writeJson(name, data) {
-  if (SMOKE && name === 'settings.json') return; // smoke changes settings in memory only
+  // Smoke runs never write the user's data (settings, games, artwork, stats): everything stays in memory.
+  if (SMOKE) return;
   const target = file(name);
   fs.writeFileSync(target + '.tmp', JSON.stringify(data, null, 2));
   fs.renameSync(target + '.tmp', target); // atomic-ish: never leave a half-written cache
@@ -466,7 +467,7 @@ async function previewNotify(id, delay = 0) {
 // Discord: unread messages become our pop-ups (not while Discord is on screen); the launcher and the
 // overlay get the status for their buttons' badges.
 function setupDiscord() {
-  const broadcast = () => { const s = { ...discord.status(), rpc: discordRpc.status() }; for (const w of BrowserWindow.getAllWindows()) w.webContents.send('discord:status', s); };
+  const broadcast = () => { const s = { ...discord.status(), rpc: discordRpc.status() }; for (const w of ownWindows()) w.webContents.send('discord:status', s); };
   discord.init({
     onUnread: (n, before) => {
       broadcast();
@@ -541,7 +542,7 @@ function createWindow() {
 }
 
 // Tell every window (launcher, overlay, notifications) to reload the community theme CSS.
-const themeChanged = () => { for (const w of BrowserWindow.getAllWindows()) w.webContents.send('theme:changed'); };
+const themeChanged = () => { for (const w of ownWindows()) w.webContents.send('theme:changed'); };
 let themeTimer = null;
 function watchThemes() {
   try {
