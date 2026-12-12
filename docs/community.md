@@ -33,7 +33,7 @@ A theme restyles the launcher, the overlay and the notifications. Pick it in Set
 | `author` | no | Shown in Settings. |
 | `dexco` | no | `">=0.2.0"`, minimum Dexco version. |
 | `colors.mode` | no | `"fixed"`: the theme sets its own `accent` and `bg`, and they no longer follow the selected game. Anything else (or missing): `"game"`, Dexco keeps the colors of the selected game. |
-| `colors.accent`, `colors.bg` | with `fixed` | Both needed, otherwise the theme falls back to the game's colors. |
+| `colors.accent`, `colors.bg` | with `fixed` | Set both. If one is missing or not a valid color, the launcher still stops following the game: the valid one applies and the other stays at Dexco's default, while notifications and overlay cards (which need both) use the game's colors. |
 | `colors.fg` | no | Text color, applied in either mode. |
 | `css` | no | Stylesheet, a path relative to the theme folder (max 512 KB). |
 | `font` | no | Font file, a path relative to the theme folder. Becomes `--font`. |
@@ -85,7 +85,7 @@ A new integration starts **disabled**. Enable it in Settings › Community: Dexc
 |---|---|---|
 | `id`, `name`, `version`, `main` | yes | `main` is the script, a path inside the folder. |
 | `author`, `dexco` | no | As for themes. |
-| `permissions` | no | See below. Without it the integration can only log and use its private storage. |
+| `permissions` | no | See below. Without it the integration can only log, use its private storage and receive game events (`dexco.on('game')`). |
 
 ### Permissions
 
@@ -103,13 +103,15 @@ A new integration starts **disabled**. Enable it in Settings › Community: Dexc
 
 | Permission | What it allows | Consent screen says |
 |---|---|---|
-| `notify` | `dexco.notify()` | Mostrare notifiche (show notifications) |
-| `games` | `dexco.games.set()` | Aggiungere giochi alla libreria (add games to the library) |
-| `panel` | A web panel of the declared site in the launcher and overlay, plus `dexco.panel.badge()` | Open the panel *title* (*host*) |
+| `notify` | `dexco.notify()` | Show notifications |
+| `games` | `dexco.games.set()` | Add games to the library |
+| `panel` | A web panel of the declared site in the launcher and overlay, plus `dexco.panel.badge()` | Open the *title* panel (*host*) |
 | `network` | List of domains. `https`/`wss` to those hosts and subdomains; remote game images from them | Connect to *host*, one line per domain |
-| `files` | List of folders (`%VAR%` allowed). Read files and list folders inside them (real paths are checked, so `..`, junctions/symlinks and UNC paths do not escape). Also the places local game images and executables may live | Read the files in *path*, one line per folder |
-| `registry` | List of key prefixes. Read values at or below them | Read the registry in *key*, one line per key |
-| `launch` | Executables and links that games may start, see below | Start programs in *path* / Open links *scheme*: |
+| `files` | List of folders (`%VAR%` allowed). Read files and list folders inside them (real paths are checked, so `..`, junctions/symlinks and UNC paths do not escape). Also the places local game images and executables may live | Read files in *path*, one line per folder |
+| `registry` | List of key prefixes. Read values at or below them | Read the registry under *key*, one line per key |
+| `launch` | Executables and links that games may start, see below | Run programs in *path* (one line per `files` folder) / Open *scheme*: links |
+
+The consent screen always adds "Know which game you start": every integration receives the game events.
 
 Details:
 
@@ -117,7 +119,7 @@ Details:
 - **Registry keys** must start with a short hive: `HKLM`, `HKCU`, `HKCR`, `HKU`, `HKCC`. Long names (`HKEY_LOCAL_MACHINE\...`) are refused, in `permissions.registry` as well as in calls.
 - **`panel`**: `https` only, no `user:password@`. The panel page stays on its host and subdomains (same port). Links to other sites go to your browser, but only while the panel is on screen and at most one every 3 seconds; anything that is not http(s) is dropped. The panel has its own cookie jar and every browser permission denied. An unread count in the page title like `(3) Inbox` becomes the badge unless the script sets one with `panel.badge`.
 - **`launch`** has two uses:
-  - `"exe"` lets games start executables. It is **not enough alone**: the `.exe` (and `cwd`) must also sit inside a folder listed in `files`. The consent screen then shows "start programs in" for each `files` folder.
+  - `"exe"` lets games start executables. It is **not enough alone**: the `.exe` (and `cwd`) must also sit inside a folder listed in `files`. The consent screen then shows "Run programs in *path*" for each `files` folder.
   - Any other entry is a URI scheme (`steam`, `com.epicgames.launcher`, ...) that games may open, written without the colon. `http`, `https`, `file`, `javascript`, `data` and `vbscript` are **never** allowed, even if listed.
 - If an update of the integration asks for **anything new** (a new domain, folder, scheme, a changed panel URL...), it is switched off, shown as "needs approval" in Settings › Community, and starts again only after the user approves the new list. Asking for less changes nothing.
 
@@ -127,7 +129,7 @@ Every method returns a Promise and rejects with an `Error` if the permission is 
 
 | Call | Needs | Does |
 |---|---|---|
-| `dexco.notify({ title, text?, where?, icon? })` | `notify` | Shows a notification over the game. `title` is required (max 120 chars), `text` max 300, `where` max 60. The card always shows `where · <integration name>`, so it cannot pass for Dexco. `icon` is a local file or an https image from a declared host. Resolves `true`, or `false` if dropped by the rate limit. |
+| `dexco.notify({ title, text?, where?, icon? })` | `notify` | Shows a notification over the game. `title` is required (max 120 chars), `text` max 300, `where` max 60. The card shows `where · <integration name>`, or only the integration name without `where`, so it cannot pass for Dexco. `icon` is a local file or an https image from a declared host. Resolves `true`, or `false` if dropped by the rate limit. |
 | `dexco.games.set(list)` | `games` | Replaces **all** the games this integration provides. Resolves with the number accepted, or `null` if a newer call replaced it. |
 | `dexco.files.read(path, encoding?)` | `files` | Reads a file. `encoding`: `'utf8'` (default) or `'base64'`. Max 20 MB. |
 | `dexco.files.list(dir)` | `files` | `[{ name, dir }]`, max 5000 entries. |
@@ -200,7 +202,7 @@ For tools that are not integrations (scripts, other programs) Dexco can listen f
 - **Off by default.** Turn it on in Settings › Community. It listens on `127.0.0.1:47801` only, never on the network.
 - Every request needs `Authorization: Bearer <token>`. The token is made when you first enable it and is shown in Settings › Community. Treat it like a password.
 - Requests that carry an `Origin` header (that is, from a web page in a browser) are refused with 403.
-- `POST /notify`, `Content-Type: application/json`, body up to 8 KB: `{ "title": "...", "text": "...", "source": "..." }`. `title` is required (max 120), `text` max 300, `source` max 60 (it shows as `source · Notifica locale` on the card).
+- `POST /notify`, `Content-Type: application/json`, body up to 8 KB: `{ "title": "...", "text": "...", "source": "..." }`. `title` is required (max 120), `text` max 300, `source` max 60 (the card shows `source · Local notification`, or only `Local notification` without `source`, in the interface language).
 - Rate limit: 1 per 5 seconds per `source`, and 1 per second overall. Extra requests get `429` and are dropped.
 - Answers: `204` shown, `400` bad body, `401` bad token, `403` Origin present, `404` wrong path or method, `413` too big, `429` rate limited.
 

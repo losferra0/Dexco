@@ -3,7 +3,7 @@
   "name": "Hello Notify",
   "author": "Dexco",
   "version": "1.0.0",
-  "dexco": ">=0.1.0",
+  "dexco": ">=0.2.0",
   "main": "main.js",
   "permissions": {
     "notify": true,
