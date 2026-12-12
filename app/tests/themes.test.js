@@ -116,3 +116,48 @@ test('cleanCss: allowed image-set/cross-fade arguments survive', () => {
   assert.ok(!cleanCss('a{background:image-set(url(a.png) 50%)}').includes('image-set'));
   assert.ok(!cleanCss('a{background:cross-fade(url(a.png) type("image/png"))}').includes('cross-fade'));
 });
+
+test('cleanCss: strings and url tokens are read like Chromium reads them (no desync)', () => {
+  const bad = [
+    // a "url(" inside a type() string used to hide the bare remote string that follows it
+    `a{background-image:image-set(url(a.png) type("url("), 'https://evil.example/x.png' 1x, url(b.png) type(")"))}`,
+    'a{background-image:url("https://evil.example/x" x)}',
+    'a{background-image:url( "https://evil.example/x" crossorigin(anonymous))}',
+    'a{background-image:url(a.png"https://evil.example/x")}',
+    'a{background-image:url(a b https://evil.example/x)}',
+    'a{background-image:image-set(url(a.png) type("image/\npng"), "https://evil.example/x.png" 2x)}',
+    'a{background-image:image-set(url(a.png) type("image/png;https://evil.example") 1x)}',
+    'a{content:"x\n";background:url(https://evil.example/x)}',
+    'a{content:"/*";background:url(https://evil.example/x);content:"*/"}',
+    'a{background:url(x/*)} b{background:url(https://evil.example/x)} c{x:url(*/)}',
+    '@import "a;b" ; @import url(https://evil.example/x);',
+    'a{background:image(url(a.png), "https://evil.example/x.png")}',
+    'a{background:image("https://evil.example/x.png")}',
+    'a{background:element(#evil)}',
+    'a{background:paint(evil, "https://evil.example/x.png")}',
+    'a{background:-webkit-image("https://evil.example/x.png")}',
+  ];
+  for (const css of bad) {
+    const out = cleanCss(css);
+    assert.ok(!/evil\.example/.test(out), `kept something remote: ${css} -> ${out}`);
+    assert.ok(!/(?<![\w-])(?:-webkit-)?(?:image|element|paint)\(/i.test(out), `kept image()/element()/paint(): ${out}`);
+  }
+});
+
+test('cleanCss: url values with quotes, parentheses or spaces become none, plain ones stay', () => {
+  assert.strictEqual(cleanCss('a{background:url("a b.png")}'), 'a{background:none}');
+  assert.strictEqual(cleanCss("a{background:url('a(1).png')}"), 'a{background:none}');
+  assert.strictEqual(cleanCss('a{background:url( img/a.png )}'), 'a{background:url( img/a.png )}');
+  assert.strictEqual(cleanCss('a{content:"url(https://x)"}'), 'a{content:"url(https://x)"}'); // only text
+  assert.strictEqual(cleanCss('a{filter:url(#f)}'), 'a{filter:url(#f)}');
+});
+
+test('themeCss: urls inside strings are left alone (only text), real ones point into the theme folder', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dexco-theme-'));
+  fs.writeFileSync(path.join(dir, 'theme.css'), 'a{content:"url(img/a.png) url(https://evil.example/x)"} b{background:url(img/a.png)} c{filter:url(#f)}');
+  const out = themeCss({ ok: true, dir, manifest: { css: 'theme.css', colors: { mode: 'game' } } });
+  assert.ok(out.includes('content:"url(img/a.png) url(https://evil.example/x)"'), out);
+  assert.ok(/b\{background:url\("file:\/\/\/[^"]*img\/a\.png"\)\}/.test(out), out);
+  assert.ok(out.includes('c{filter:url("#f")}'), out);
+  fs.rmSync(dir, { recursive: true, force: true });
+});

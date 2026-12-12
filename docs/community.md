@@ -59,8 +59,8 @@ Your CSS is cleaned before it is applied, so a theme cannot call out to the netw
 
 - Any declaration or rule that contains a **backslash** is dropped (CSS escapes can hide `url(` or `https:`). Do not use escapes such as `\68ttp` or `content: "\201C"`.
 - `@import` is removed.
-- `url()` accepts only **relative paths inside the theme folder** (`url(img/bg.png)`), or `#fragment` references. Remote URLs, `//host/x`, `data:`, drive letters, rooted paths and `..` become `none`. Relative paths are resolved to files inside the theme folder.
-- `image-set()` and `src()` accept only `url()` arguments; a bare string inside drops the whole function.
+- `url()` accepts only **relative paths inside the theme folder** (`url(img/bg.png)`), or `#fragment` references. Remote URLs, `//host/x`, `data:`, drive letters, rooted paths and `..` become `none`, and so does a path with spaces, quotes or parentheses in it, or a `url()` with anything after the path. Relative paths are resolved to files inside the theme folder.
+- `image-set()`, `cross-fade()` and `src()` accept only `url()` arguments, resolutions (`1x`, `2dppx`, `192dpi`), `type("image/avif")` in `image-set()` and percentages in `cross-fade()`; anything else inside (a bare string, `var()`, another function) drops the whole function. `image()`, `element()` and `paint()` always become `none`.
 - Comments are removed. Over 512 KB the stylesheet is ignored (the colors still apply).
 
 ---

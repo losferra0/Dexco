@@ -56,45 +56,130 @@ function safeRelative(p) {
   return !v.split(/[/\\]/).includes('..');
 }
 
-const URL_RE = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)/gi;
+// The value of a url() in a stylesheet: safeRelative, and no quotes, parentheses or whitespace inside (those
+// can only come from a broken or crafted token, never from a plain file name in a theme).
+const safeUrlValue = (v) => !/["'()\s]/.test(v) && safeRelative(v);
 
-// Index of the ")" closing the "(" at `open`, skipping quoted strings; -1 if unbalanced.
+const WS = /[ \t\n\r\f]/;
+
+// End of the CSS string starting at s[i] (a quote): after the closing quote, or at the newline that ends a bad
+// string (CSS strings cannot span lines). No backslashes reach this point (dropEscaped).
+function strEnd(s, i) {
+  const q = s[i];
+  for (let j = i + 1; j < s.length; j++) {
+    const c = s[j];
+    if (c === q) return j + 1;
+    if (c === '\n' || c === '\r' || c === '\f') return j;
+  }
+  return s.length;
+}
+
+// Index of the ")" closing the "(" at `open`, skipping strings; -1 if unbalanced.
 function closeParen(s, open) {
-  let depth = 0, q = null;
-  for (let i = open; i < s.length; i++) {
+  let depth = 0;
+  for (let i = open; i < s.length;) {
     const c = s[i];
-    if (q) { if (c === q) q = null; continue; }
-    if (c === '"' || c === "'") q = c;
-    else if (c === '(') depth++;
+    if (c === '"' || c === "'") { i = strEnd(s, i); continue; }
+    if (c === '(') depth++;
     else if (c === ')' && --depth === 0) return i;
+    i++;
   }
   return -1;
 }
 
-function stripOnce(css) {
-  let out = css.replace(/\/\*[\s\S]*?\*\//g, ' '); // a comment separates tokens, it must not glue them
-  out = out.replace(/@import\b[^;{}]*;?/gi, '');
-  out = out.replace(URL_RE, (m, a, b, c) => (safeRelative(a ?? b ?? c ?? '') ? m : 'none'));
-  // image-set(), src() and cross-fade() can turn a string (or a var() holding one) into a request, so their
-  // arguments are an allowlist: url(...) (checked above), resolutions, type("...") in image-set, percentages in
-  // cross-fade, commas and whitespace. Anything else (strings, var(), env(), attr(), nested functions) drops the
-  // whole function.
-  const FN = /(?<![\w-])(?:-webkit-)?(image-set|cross-fade)\(|(?<![\w-])(src)\(/gi;
-  let m;
-  while ((m = FN.exec(out))) {
-    const kind = (m[1] || m[2]).toLowerCase();
-    const open = m.index + m[0].length - 1;
-    const end = closeParen(out, open);
-    let rest = end < 0 ? '' : out.slice(open + 1, end).replace(URL_RE, ' ');
-    if (kind === 'image-set') rest = rest.replace(/(?<![\w-])type\(\s*(?:"[^"]*"|'[^']*')\s*\)/gi, ' ');
-    const num = '[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:e[+-]?\\d+)?';
-    const unit = kind === 'image-set' ? '(?:x|dppx|dpi|dpcm)' : kind === 'cross-fade' ? '%' : null;
-    const ok = end >= 0 && new RegExp(`^(?:[\\s,]|${unit ? num + unit + '(?![\\w%-])' : '(?!)'})*$`, 'i').test(rest);
-    if (!ok) {
-      out = out.slice(0, m.index) + 'none' + (end < 0 ? '' : out.slice(end + 1));
-      FN.lastIndex = m.index + 4;
-    }
+// Walks `s` outside strings, the way Chromium tokenizes it; visit(s, i) may return [end, text] to replace
+// s[i..end) (and continue after it).
+function rewrite(s, visit) {
+  let out = '', last = 0, i = 0;
+  while (i < s.length) {
+    const c = s[i];
+    if (c === '"' || c === "'") { i = strEnd(s, i); continue; }
+    const r = visit(s, i);
+    if (r) { out += s.slice(last, i) + r[1]; i = last = Math.max(r[0], i + 1); continue; }
+    i++;
   }
+  return out + s.slice(last);
+}
+
+// The url(...) starting at s[i] ("url(" in any case), read like Chromium: url("x") / url('x') is a function
+// with one string, anything else up to the first ")" is a url token. { end, value, ok }; ok is false for
+// anything but one plain value (url modifiers, a string that does not close, a missing ")").
+function readUrl(s, i) {
+  let j = i + 4;
+  while (j < s.length && WS.test(s[j])) j++;
+  const q = s[j];
+  if (q === '"' || q === "'") {
+    const e = strEnd(s, j);
+    const closed = e - 1 > j && s[e - 1] === q;
+    let k = e;
+    while (k < s.length && WS.test(s[k])) k++;
+    if (closed && s[k] === ')') return { end: k + 1, value: s.slice(j + 1, e - 1), ok: true };
+    const c = closeParen(s, i + 3);
+    return { end: c < 0 ? s.length : c + 1, value: '', ok: false };
+  }
+  const k = s.indexOf(')', j);
+  if (k < 0) return { end: s.length, value: '', ok: false };
+  return { end: k + 1, value: s.slice(j, k).replace(/[ \t\n\r\f]+$/, ''), ok: true };
+}
+const isUrl = (s, i) => (s[i] === 'u' || s[i] === 'U') && s.slice(i, i + 4).toLowerCase() === 'url(';
+
+// url(...) outside strings -> fn(value) (text to put in its place); broken ones become none.
+const mapUrls = (s, fn) => rewrite(s, (t, i) => {
+  if (!isUrl(t, i)) return null;
+  const u = readUrl(t, i);
+  return [u.end, u.ok ? fn(u.value, t.slice(i, u.end)) : 'none'];
+});
+
+const NAME_BEFORE = /[\w\u0080-\uffff-]/;
+const FN_RE = /^(?:-[a-z]+-)?(image-set|cross-fade|src|image|element|paint)\(/i;
+const NUM = '[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:e[+-]?\\d+)?';
+const ARGS_OK = {
+  'image-set': new RegExp(`^(?:[\\s,]|${NUM}(?:x|dppx|dpi|dpcm)(?![\\w%-]))*$`, 'i'),
+  'cross-fade': new RegExp(`^(?:[\\s,]|${NUM}%(?![\\w%-]))*$`, 'i'),
+  src: /^\s*$/,
+};
+// A url() already checked (only those are left when this runs) and image-set's type("mime/type").
+const OK_URL = /url\(\s*(?:"[^"'()\s]*"|'[^"'()\s]*'|[^"'()\s]+)\s*\)/gi;
+const TYPE = /(?<![\w-])type\(\s*(?:"[\w.+/-]*"|'[\w.+/-]*')\s*\)/gi;
+
+function stripOnce(css) {
+  // A comment separates tokens, it must not glue them.
+  let out = rewrite(css, (s, i) => {
+    if (s[i] !== '/' || s[i + 1] !== '*') return null;
+    const e = s.indexOf('*/', i + 2);
+    return [e < 0 ? s.length : e + 2, ' '];
+  });
+  // @import, up to its ";" (or the next block)
+  out = rewrite(out, (s, i) => {
+    if (s[i] !== '@' || !/^@import(?![\w-])/i.test(s.slice(i, i + 8))) return null;
+    let depth = 0, k = i;
+    while (k < s.length) {
+      const c = s[k];
+      if (c === '"' || c === "'") { k = strEnd(s, k); continue; }
+      if (c === '(') depth++;
+      else if (c === ')') depth = Math.max(0, depth - 1);
+      else if (depth === 0 && (c === '{' || c === '}')) break;
+      else if (depth === 0 && c === ';') { k++; break; }
+      k++;
+    }
+    return [k, ''];
+  });
+  out = mapUrls(out, (v, orig) => (safeUrlValue(v) ? orig : 'none'));
+  // image-set(), src() and cross-fade() can turn a string (or a var() holding one) into a request, so their
+  // arguments are an allowlist: url(...) (checked above), resolutions, type("mime/type") in image-set,
+  // percentages in cross-fade, commas and whitespace. Anything else (strings, var(), env(), attr(), nested
+  // functions) drops the whole function. image(), element() and paint() always become none.
+  out = rewrite(out, (s, i) => {
+    if (i > 0 && NAME_BEFORE.test(s[i - 1])) return null;
+    const m = FN_RE.exec(s.slice(i, i + 32));
+    if (!m) return null;
+    const kind = m[1].toLowerCase();
+    const end = closeParen(s, i + m[0].length - 1);
+    if (end < 0) return [s.length, 'none'];
+    let rest = s.slice(i + m[0].length, end).replace(OK_URL, ' ');
+    if (kind === 'image-set') rest = rest.replace(TYPE, ' ');
+    return ARGS_OK[kind] && ARGS_OK[kind].test(rest) ? [end + 1, s.slice(i, end + 1)] : [end + 1, 'none'];
+  });
   return out;
 }
 
@@ -150,10 +235,9 @@ function themeCss(pkg) {
   if (cssFile) {
     try {
       if (fs.statSync(cssFile).size <= MAX_CSS) {
-        body = cleanCss(fs.readFileSync(cssFile, 'utf8')).replace(URL_RE, (full, a, b, c) => {
-          const rel = a ?? b ?? c ?? '';
-          if (rel.trim().startsWith('#')) return full;
-          const abs = inside(path.dirname(cssFile), rel.trim());
+        body = mapUrls(cleanCss(fs.readFileSync(cssFile, 'utf8')), (rel) => {
+          if (rel.startsWith('#')) return `url("${rel}")`;
+          const abs = inside(path.dirname(cssFile), rel);
           return abs && inside(pkg.dir, path.relative(pkg.dir, abs)) ? `url("${pathToFileURL(abs).href}")` : 'none';
         });
       }
