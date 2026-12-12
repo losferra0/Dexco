@@ -85,6 +85,17 @@ test('newPermissions', () => {
   assert.deepStrictEqual(m.newPermissions(req, more), { ...empty, network: ['b.com'] });
 });
 
+test('describePermissions: exe launch is shown per files root, not as a link', () => {
+  const d = m.describePermissions({ ...empty, files: ['C:\\G', 'D:\\H'], launch: ['exe', 'steam'] });
+  assert.deepStrictEqual(d, [
+    ['Leggere i file in {path}', { path: 'C:\\G' }],
+    ['Leggere i file in {path}', { path: 'D:\\H' }],
+    ['Avviare programmi in {path}', { path: 'C:\\G' }],
+    ['Avviare programmi in {path}', { path: 'D:\\H' }],
+    ['Aprire link {scheme}:', { scheme: 'steam' }],
+  ]);
+});
+
 test('describePermissions', () => {
   const d = m.describePermissions({
     notify: true, games: true, panel: { url: 'u', title: 'T' },

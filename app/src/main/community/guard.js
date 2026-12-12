@@ -100,6 +100,8 @@ function resolveLaunch(launch, perms) {
     return ok ? out : null;
   }
   if (launch.type === 'exe') {
+    // Running programs is its own permission ("exe" in launch), on top of the files roots they must sit in.
+    if (!Array.isArray(perms.launch) || !perms.launch.includes('exe')) return null;
     const files = perms.files;
     const real = pathAllowed(launch.target, files);
     if (!real || !/\.exe$/i.test(real)) return null; // check the resolved file, not the requested name

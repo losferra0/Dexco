@@ -250,6 +250,7 @@ const DICT = {
   'Così appare un obiettivo sbloccato mentre giochi.': ['This is how an unlocked achievement looks while you play.', 'So sieht ein freigeschalteter Erfolg beim Spielen aus.', 'Voici à quoi ressemble un succès débloqué pendant que tu joues.'],
   'Notifica locale': ['Local notification', 'Lokale Benachrichtigung', 'Notification locale'],
   // integrations (states shown in Settings › Community)
+  'Avviare programmi in {path}': ['Run programs in {path}', 'Programme starten in {path}', 'Lancer des programmes dans {path}'],
   'Id riservato': ['Reserved id', 'Reservierte ID', 'Id réservé'],
   'File main mancante': ['Main file missing', 'Hauptdatei fehlt', 'Fichier principal manquant'],
   'Errore al caricamento: {msg}': ['Error while loading: {msg}', 'Fehler beim Laden: {msg}', 'Erreur au chargement : {msg}'],

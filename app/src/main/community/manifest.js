@@ -116,7 +116,8 @@ function describePermissions(p) {
   for (const host of p.network) out.push(['Collegarsi a {host}', { host }]);
   for (const f of p.files) out.push(['Leggere i file in {path}', { path: f }]);
   for (const key of p.registry) out.push(['Leggere il registro in {key}', { key }]);
-  for (const scheme of p.launch) out.push(['Aprire link {scheme}:', { scheme }]);
+  if (p.launch.includes('exe')) for (const f of p.files) out.push(['Avviare programmi in {path}', { path: f }]);
+  for (const scheme of p.launch) if (scheme !== 'exe') out.push(['Aprire link {scheme}:', { scheme }]);
   return out;
 }
 

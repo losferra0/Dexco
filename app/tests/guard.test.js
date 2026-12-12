@@ -97,8 +97,10 @@ test('checkLaunch: uri', () => {
 test('checkLaunch: exe', () => {
   const root = fixture();
   const exe = root + '\\a\\game.exe';
-  assert.strictEqual(g.checkLaunch({ type: 'exe', target: exe }, perms({ files: [root] })), true);
-  assert.strictEqual(g.checkLaunch({ type: 'exe', target: exe, args: ['-x'], cwd: root + '\\a' }, perms({ files: [root] })), true);
+  assert.strictEqual(g.checkLaunch({ type: 'exe', target: exe }, perms({ files: [root], launch: ['exe'] })), true);
+  assert.strictEqual(g.checkLaunch({ type: 'exe', target: exe, args: ['-x'], cwd: root + '\\a' }, perms({ files: [root], launch: ['exe'] })), true);
+  assert.strictEqual(g.checkLaunch({ type: 'exe', target: exe }, perms({ files: [root] })), false); // files alone don't run programs
+  assert.strictEqual(g.checkLaunch({ type: 'exe', target: exe }, perms({ files: [root], launch: ['steam'] })), false);
   assert.strictEqual(g.checkLaunch({ type: 'exe', target: exe }, perms({ files: [] })), false);
   assert.strictEqual(g.checkLaunch({ type: 'exe', target: exe, cwd: os.tmpdir() }, perms({ files: [root] })), false);
   assert.strictEqual(g.checkLaunch({ type: 'exe', target: exe, args: [1] }, perms({ files: [root] })), false);
@@ -164,7 +166,7 @@ test('makeLimiter', () => {
 test('sanitizeGames stores resolved launch paths', () => {
   const root = fixture();
   process.env.DEXCO_TEST_ROOT = root;
-  const p = perms({ files: ['%DEXCO_TEST_ROOT%'] });
+  const p = perms({ files: ['%DEXCO_TEST_ROOT%'], launch: ['exe'] });
   const r = g.sanitizeGames('myint', [{ id: '1', title: 't',
     launch: { type: 'exe', target: '%DEXCO_TEST_ROOT%\\a\\game.exe', cwd: '%DEXCO_TEST_ROOT%\\a', args: ['-x'] } }], p);
   delete process.env.DEXCO_TEST_ROOT;
