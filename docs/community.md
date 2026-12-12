@@ -21,6 +21,41 @@ Examples to copy: [`examples/themes/neon-night`](../examples/themes/neon-night) 
 
 ---
 
+## Publishing to the Workshop
+
+The Workshop is the public catalog of themes and integrations at https://dexco.bghoevr.it/workshop. Installing from it inside Dexco comes in a later version; for now you download a package and copy its folder as described above.
+
+**Who can publish.** Anyone with a GitHub account: sign in on the site, then use Publish. The first person to upload an `id` owns it, even while that upload is pending or after it is rejected. The ids `dexco`, `default`, `admin` and `workshop` are reserved.
+
+**What a package is.** A folder named after its `id`, with exactly one manifest at its root (`theme.json` makes a theme, `integration.json` makes an integration), a preview image and a short plain-text description. A theme has no `.js` file. An integration has exactly one `.js` file, the one named by `main`. Versions are `X.Y.Z`.
+
+**Limits.**
+
+| What | Limit |
+|---|---|
+| File types (lower case) | `.json .css .js .png .jpg .jpeg .webp .svg .woff2 .ttf` |
+| One file | 512 KB |
+| Whole package, preview included | 2 MB |
+| Files | 40 |
+| Path depth | 4, characters `A-Z a-z 0-9 . _ / -` only, no `..` |
+| Description | 500 characters |
+| Preview | png, jpg or webp, 512 KB |
+| Uploads | 10 per author per 24 hours |
+
+An `.svg` that contains `<script`, an `on...=` attribute, `javascript:` or `<foreignObject` is refused.
+
+**Automatic checks.** The text files of a package (`.js .css .svg .json`) and its fonts are sent to [VirusTotal](https://www.virustotal.com); the result is shown to the reviewer. The site also runs a static analysis in the reviewer's browser (for example which hosts and permissions a script uses). These checks only help the reviewer: they approve nothing.
+
+**Review.** Nothing goes public before the maintainer has reviewed and approved it by hand. The files of a rejected version are deleted.
+
+**Updates.** Upload a new version (it must be greater than the last approved one). It becomes pending; the approved version stays live until the new one is approved. There is one pending version per package, and a new upload replaces it.
+
+**Revocation and bans.** The maintainer can revoke a package that turns out to be harmful or broken: it disappears from the catalog, and the reason is kept. An author who breaks the rules can be banned, which blocks new uploads and rejects their pending versions, and can also revoke their packages.
+
+**Privacy.** The site stores your GitHub id, login and avatar URL, and your packages. It sets only a session cookie and a short-lived sign-in cookie, and it has no analytics. Files you upload are sent to VirusTotal and can be seen by its community.
+
+---
+
 ## Themes
 
 A theme restyles the launcher, the overlay and the notifications. Pick it in Settings › Appearance › Theme › "Della community" (community), then choose the theme. Changes to the theme folder are picked up while Dexco is running.
