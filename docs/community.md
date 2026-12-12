@@ -23,7 +23,7 @@ Examples to copy: [`examples/themes/neon-night`](../examples/themes/neon-night) 
 
 ## Publishing to the Workshop
 
-The Workshop is the public catalog of themes and integrations at https://dexco.bghoevr.it/workshop. Installing from it inside Dexco comes in a later version; for now you download a package and copy its folder as described above.
+The Workshop is the public catalog of themes and integrations at https://dexco.bghoevr.it/workshop. Installing from the Workshop comes with a later version of Dexco; until then, a theme or an integration is installed by copying a folder you got from its author, as described above.
 
 **Who can publish.** Anyone with a GitHub account: sign in on the site, then use Publish. The first person to upload an `id` owns it, even while that upload is pending or after it is rejected. The ids `dexco`, `default`, `admin` and `workshop` are reserved.
 
