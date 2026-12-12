@@ -1,8 +1,8 @@
 // Hello Notify: the smallest useful Dexco integration.
 // - adds one game to the library (it opens the Steam library through a steam:// link);
 // - shows a notification in game whenever a game starts.
-// It runs in a hidden, sandboxed page: no Node, no files, no network beyond what integration.json declares.
-// Everything goes through window.dexco.
+// It runs in a sandboxed Web Worker: no Node, no DOM, no files, no network beyond what integration.json
+// declares. Everything goes through the global `dexco`.
 
 dexco.games.set([
   {

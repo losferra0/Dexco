@@ -3,19 +3,96 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="x-dns-prefetch-control" content="off">
-<meta http-equiv="Content-Security-Policy" content="default-src file: https: wss: data: blob:; script-src file: https: 'sha256-8mvbsLnqlkDxU731tSQ/0zpX9SE3UwHTieZ/ClmjuYQ='; style-src file: https: 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https: 'sha256-gQKV+r9CsUpVv14VB7LGCGDZfGhWgsjwgmHIDX/Gtbs='; worker-src blob:; connect-src https: wss:; img-src https: data: blob:; font-src https: data:; media-src https: data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Dexco integration</title>
 <!-- The CSP above holds the sha256 of the script below: change one, update the other (tests/integrationPage.test.js checks it). -->
 <script>
-// Loads the integration's main script (a file:// URL inside its folder, chosen by the host).
-// The page's requests are filtered by the host (own folder, declared https domains); this CSP adds no eval.
+// Runs the integration in a dedicated Worker: its code never executes on this page, so it has no DOM (no
+// <link rel=dns-prefetch>, <img> or other element that could reach a host outside the webRequest filter).
+// The host (src/main/community/host.js) hands over the main file's text; this page relays the worker's
+// dexco.* calls to window.dexco (integration-preload.js), which the host checks. No eval anywhere.
 (() => {
-  const src = new URLSearchParams(location.search).get('main');
-  if (!src || !/^file:\/\/\//i.test(src)) throw new Error('main mancante');
-  const s = document.createElement('script');
-  s.src = src;
-  s.onerror = () => { throw new Error('main non caricato'); };
-  document.head.appendChild(s);
+  'use strict';
+  const q = new URLSearchParams(location.search);
+  // A second policy (policies add up, the strictest wins): scripts, connections, images and fonts only to the
+  // declared hosts. The worker inherits both. It also covers what the webRequest filter may not see.
+  const hosts = (q.get('net') || '').split(',').filter((d) => /^[a-z0-9-]+(\.[a-z0-9-]+)*$/.test(d));
+  const net = hosts.map((d) => `https://${d}:* https://*.${d}:* wss://${d}:* wss://*.${d}:*`);
+  const list = (...extra) => [...net, ...extra].join(' ') || "'none'";
+  const meta = document.createElement('meta');
+  meta.httpEquiv = 'Content-Security-Policy';
+  meta.content = `default-src 'none'; script-src ${list()}; connect-src ${list()}; img-src ${list('data:', 'blob:')}; font-src ${list('data:')}; media-src ${list('data:', 'blob:')}; worker-src blob:`;
+  document.head.appendChild(meta);
+
+  // Worker side, put in front of the integration's code on its first line (line numbers stay the same; a
+  // leading 'use strict' of the integration is repeated in front of it, so it still applies). Uncaught errors
+  // and rejections inside the worker reach the host's log as "Uncaught ..." lines.
+  function prelude() {
+    'use strict';
+    const post = self.postMessage.bind(self);
+    const pending = new Map();
+    const listeners = [];
+    let seq = 0;
+    const call = (m) => (...a) => new Promise((resolve, reject) => {
+      const id = ++seq;
+      try { post({ t: 'call', id, m, a }); } catch (err) { reject(err); return; }
+      pending.set(id, { resolve, reject });
+    });
+    self.addEventListener('message', (e) => {
+      const d = e.data;
+      if (!d || typeof d !== 'object') return;
+      if (d.t === 'ping') post({ t: 'pong' });
+      else if (d.t === 'res') {
+        const p = pending.get(d.id);
+        if (!p) return;
+        pending.delete(d.id);
+        if (d.ok) p.resolve(d.v); else p.reject(new Error(d.e));
+      } else if (d.t === 'game') {
+        for (const cb of listeners) { try { cb({ id: d.g.id, title: d.g.title, state: d.g.state }); } catch (err) { console.error(err); } }
+      }
+    });
+    const dexco = Object.freeze({
+      notify: call('notify'),
+      games: Object.freeze({ set: call('games.set') }),
+      files: Object.freeze({ read: call('files.read'), list: call('files.list') }),
+      registry: Object.freeze({ read: call('registry.read') }),
+      panel: Object.freeze({ badge: call('panel.badge') }),
+      storage: Object.freeze({ get: call('storage.get'), set: call('storage.set') }),
+      on: (event, cb) => { if (event === 'game' && typeof cb === 'function' && listeners.length < 50) listeners.push(cb); },
+    });
+    Object.defineProperty(self, 'dexco', { value: dexco, enumerable: true });
+    for (const k of ['Worker', 'SharedWorker']) if (k in self) Object.defineProperty(self, k, { value: undefined });
+    post({ t: 'ready' });
+  }
+  const PRELUDE = `(${prelude})();`.replace(/[\r\n]+\s*/g, ' ');
+
+  const W = window.dexco, P = window.dexcoPage;
+  const API = {
+    notify: W.notify, 'games.set': W.games.set, 'files.read': W.files.read, 'files.list': W.files.list,
+    'registry.read': W.registry.read, 'panel.badge': W.panel.badge, 'storage.get': W.storage.get, 'storage.set': W.storage.set,
+  };
+  const uncaught = (msg) => console.error(/^Uncaught\b/.test(msg) ? msg : 'Uncaught ' + msg);
+
+  P.source().then((code) => {
+    const strict = /^\uFEFF?(?:\s|\/\/[^\n]*|\/\*[\s\S]*?\*\/)*(['"])use strict\1/.test(code) ? "'use strict';" : '';
+    const url = URL.createObjectURL(new Blob([strict, PRELUDE, code], { type: 'text/javascript' }));
+    const w = new Worker(url, { name: 'integration' });
+    const reply = (id, ok, v) => { try { w.postMessage(ok ? { t: 'res', id, ok, v } : { t: 'res', id, ok, e: v }); } catch { w.postMessage({ t: 'res', id, ok: false, e: 'Risposta non valida' }); } };
+    w.onmessage = (e) => {
+      const d = e.data;
+      if (!d || typeof d !== 'object') return;
+      if (d.t === 'pong') P.pong();
+      else if (d.t === 'call' && typeof d.id === 'number' && Array.isArray(d.a) && Object.prototype.hasOwnProperty.call(API, d.m)) {
+        let r;
+        try { r = API[d.m](...d.a); } catch (err) { r = Promise.reject(err); }
+        r.then((v) => reply(d.id, true, v), (err) => reply(d.id, false, String(err && err.message || err)));
+      } else if (d.t === 'ready') URL.revokeObjectURL(url);
+    };
+    w.onerror = (e) => { e.preventDefault(); uncaught(String(e.message || 'Errore')); };
+    w.onmessageerror = () => uncaught('messaggio non leggibile');
+    W.on('game', (g) => w.postMessage({ t: 'game', g }));
+    P.onPing(() => w.postMessage({ t: 'ping' }));
+  }, (err) => uncaught('main non caricato: ' + (err && err.message)));
 })();
 </script>
 </head>

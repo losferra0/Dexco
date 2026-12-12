@@ -1,6 +1,7 @@
 'use strict';
-// Preload of an integration's hidden page (sandboxed, context-isolated): the only way out is window.dexco,
-// whose calls are checked by src/main/community/host.js against the permissions the user approved.
+// Preload of an integration's hidden page (sandboxed, context-isolated). The page (integration.html) runs
+// only Dexco's own bootstrap, which starts the integration's code in a Worker and relays its dexco.* calls
+// to window.dexco here; every call is checked by src/main/community/host.js against the approved permissions.
 const { contextBridge, ipcRenderer } = require('electron');
 
 const call = async (method, ...args) => {
@@ -9,8 +10,11 @@ const call = async (method, ...args) => {
   return r.value;
 };
 const gameListeners = [];
+let onPing = null;
 
-ipcRenderer.on('int:ping', () => ipcRenderer.send('int:pong')); // heartbeat: a page stuck in a loop stops answering
+// Heartbeat: the page passes each ping to the worker and answers only when the worker does, so code stuck
+// in a loop stops answering.
+ipcRenderer.on('int:ping', () => { if (onPing) onPing(); });
 ipcRenderer.on('int:game', (_e, d) => {
   for (const cb of gameListeners) { try { cb({ id: d.id, title: d.title, state: d.state }); } catch (err) { console.error(err); } }
 });
@@ -23,4 +27,11 @@ contextBridge.exposeInMainWorld('dexco', {
   panel: { badge: (n) => call('panel.badge', n) },
   storage: { get: (key) => call('storage.get', key), set: (key, value) => call('storage.set', key, value) },
   on: (event, cb) => { if (event === 'game' && typeof cb === 'function' && gameListeners.length < 50) gameListeners.push(cb); },
+});
+
+// For the bootstrap only: the main file's text and the heartbeat.
+contextBridge.exposeInMainWorld('dexcoPage', {
+  source: () => call('source'),
+  onPing: (cb) => { if (!onPing && typeof cb === 'function') onPing = cb; },
+  pong: () => ipcRenderer.send('int:pong'),
 });

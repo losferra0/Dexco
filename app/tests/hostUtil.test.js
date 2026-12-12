@@ -160,3 +160,9 @@ test('makeBucket: burst, refill, per key', () => {
   for (let i = 0; i < 100; i++) if (take('a', 9000)) later++;
   assert.strictEqual(later, 40); // never more than the burst
 });
+
+test('pageHosts: only plain domain names reach the integration page CSP', () => {
+  assert.strictEqual(U.pageHosts(['Example.com', '.cdn.example.net.', 'example.com']), 'example.com,cdn.example.net');
+  assert.strictEqual(U.pageHosts(["x.com; script-src 'unsafe-eval'", 'a b.com', 'x.com:443', '*.x.com', 'https://x.com', '', 5, null]), '');
+  assert.strictEqual(U.pageHosts(undefined), '');
+});

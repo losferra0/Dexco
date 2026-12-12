@@ -67,16 +67,18 @@ Your CSS is cleaned before it is applied, so a theme cannot call out to the netw
 
 ## Integrations
 
-An integration is a JavaScript file that runs hidden inside Dexco and talks to it through a small API (`window.dexco`). It can add games to the library, show notifications, read some files, add a web panel and more, but only what you declare and the user approves.
+An integration is a JavaScript file that runs hidden inside Dexco and talks to it through a small API (the global `dexco`). It can add games to the library, show notifications, read some files, add a web panel and more, but only what you declare and the user approves.
 
 A new integration starts **disabled**. Enable it in Settings › Community: Dexco shows the permissions it asks for, in plain words, and only then starts it.
 
 ### The sandbox
 
-- The script runs in a hidden page: **no Node.js, no `require`**, context-isolated, `eval` and inline scripts blocked by the page's CSP.
-- Network: only `https` and `wss` to the hosts in `permissions.network` (and their subdomains), plus the files of the integration's own folder. Everything else, including `localhost` and WebRTC, is blocked. Loading a script from a host you did not declare fails.
+- The script runs in a **dedicated Web Worker** started by a hidden page: **no Node.js, no `require`, no DOM** (`document`, `window`, elements, `localStorage` do not exist). `eval`, `new Function` and nested workers are not available.
+- What you have is what a worker has: `fetch`, `WebSocket`, `setTimeout`/`setInterval`, `Promise`, `JSON`, `URL`, `TextEncoder`/`TextDecoder`, `crypto.getRandomValues`, `console.*`, and the global `dexco`.
+- **One file:** `main` must hold all the code. Files next to it cannot be loaded (`importScripts('other.js')` fails), so if you write several modules, bundle them into one classic script (for example with esbuild, `--bundle --format=iife`). `importScripts()` and `import()` work only for `https` scripts on a declared host. A `'use strict'` at the top of the file still applies.
+- Network: only `https` and `wss` to the hosts in `permissions.network` (and their subdomains, any port). Everything else, including `http`, `localhost`, WebTransport and other hosts, is refused before any connection or DNS lookup is made.
 - No camera, microphone, geolocation or downloads; no popups; no navigation away.
-- The only way out is `window.dexco`, and each call is checked against the approved permissions.
+- The only way out is `dexco`, and each call is checked against the approved permissions. Arguments must be plain data (they are copied); passing a function rejects the call.
 - Dexco's own data folders (`%APPDATA%\gamelauncher` and the community folder with the other integrations' data) can **never** be read through `files.*`, even if a `files` entry would include them.
 
 ### `integration.json`
@@ -123,7 +125,7 @@ Details:
   - Any other entry is a URI scheme (`steam`, `com.epicgames.launcher`, ...) that games may open, written without the colon. `http`, `https`, `file`, `javascript`, `data` and `vbscript` are **never** allowed, even if listed.
 - If an update of the integration asks for **anything new** (a new domain, folder, scheme, a changed panel URL...), it is switched off, shown as "needs approval" in Settings › Community, and starts again only after the user approves the new list. Asking for less changes nothing.
 
-### The API (`window.dexco`)
+### The API (`dexco`)
 
 Every method returns a Promise and rejects with an `Error` if the permission is missing or the input is refused.
 
@@ -172,7 +174,7 @@ dexco.games.set([{
 
 ### Failure states
 
-- If the script throws an uncaught error in its first 5 seconds, stops answering for 10 seconds (infinite loop), or its page crashes, the integration is marked **error** with the reason, its games and panel disappear, and Dexco keeps working. It is **not restarted automatically**: fix it, then disable and enable it again in Settings › Community.
+- If the script throws an uncaught error (or leaves a rejected promise unhandled) in its first 5 seconds, stops answering for 10 seconds (infinite loop), or its page crashes, the integration is marked **error** with the reason, its games and panel disappear, and Dexco keeps working. It is **not restarted automatically**: fix it, then disable and enable it again in Settings › Community.
 - Integrations with new permissions after an update show **needs approval** and do not run.
 - An id already used by a built-in source (`steam`, `epic`, ...) is refused as "reserved".
 

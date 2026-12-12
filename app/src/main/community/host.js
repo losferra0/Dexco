@@ -1,10 +1,12 @@
 'use strict';
-// Integration host: every enabled integration runs in its own hidden, sandboxed page (no Node, own
-// session) and can only act through window.dexco (integration-preload.js), whose calls arrive here as
-// 'int:<method>' and are checked against the permissions the user approved. The caller is identified
+// Integration host: every enabled integration runs in a dedicated Worker (no DOM) started by its own
+// hidden, sandboxed page (integration.html: no Node, own session). The worker can only act through dexco.*,
+// relayed by the page to window.dexco (integration-preload.js), whose calls arrive here as 'int:<method>'
+// and are checked against the permissions the user approved. The caller is identified
 // only from event.sender.id. Network: a webRequest filter on the integration's session lets through its
 // own files and https/wss to the declared domains; a dead proxy (with the declared domains bypassed)
-// catches what the filter does not see. Helpers: hostUtil.js (pure), art.js (image cache).
+// catches what the filter does not see; the page's own CSP (declared hosts only, inherited by the worker)
+// refuses the rest, WebTransport included, before any connection. Helpers: hostUtil.js (pure), art.js.
 const { BrowserWindow, ipcMain, session } = require('electron');
 const fs = require('fs');
 const path = require('path');
@@ -21,6 +23,7 @@ const HANG_MS = 10000; // no answer to pings for this long: error
 const LOAD_WATCH_MS = 5000; // uncaught errors this early: error
 const LOG_CAP = 200; // console lines logged per run of an integration
 const READ_MAX = 20 * 1024 * 1024;
+const MAIN_MAX = 5 * 1024 * 1024; // the integration's main file, handed to its page as text
 const LIST_MAX = 5000;
 const GAMES_GAP_MS = 1000; // games.set applies at most once a second; the latest list wins
 const INFLIGHT_MAX = 8; // concurrent API calls per integration
@@ -80,6 +83,7 @@ async function start(pkg, perms) {
   let main = null;
   try { main = pathAllowed(path.join(pkg.dir, pkg.manifest.main), [pkg.dir]); if (main && !fs.statSync(main).isFile()) main = null; } catch { main = null; }
   if (!main) return fail(rt, 'File main mancante');
+  rt.main = main;
   const partition = (opts.smoke ? '' : 'persist:') + 'int-' + pkg.id; // smoke: in memory, never the user's data
   rt.ses = session.fromPartition(partition);
   await setupSession(rt.ses, rt);
@@ -112,7 +116,7 @@ async function start(pkg, perms) {
     if (Date.now() - rt.lastSeen > HANG_MS) return fail(rt, 'Non risponde');
     if (!wc.isDestroyed()) wc.send('int:ping');
   }, 1000);
-  win.loadURL(`${pathToFileURL(PAGE).href}?main=${encodeURIComponent(pathToFileURL(main).href)}`).catch(() => { /* did-fail-load handles it */ });
+  win.loadURL(`${pathToFileURL(PAGE).href}?net=${encodeURIComponent(U.pageHosts(perms.network))}`).catch(() => { /* did-fail-load handles it */ });
   changed();
 }
 
@@ -213,6 +217,14 @@ function flushStorage(rt) {
 }
 
 const API = {
+  // The main file's text, for the page's bootstrap (it starts the worker with it). Not part of dexco.*.
+  async source(rt) {
+    const st = await fs.promises.stat(rt.main);
+    if (st.size > MAIN_MAX) throw new Error('File troppo grande');
+    const buf = await fs.promises.readFile(rt.main);
+    if (buf.length > MAIN_MAX) throw new Error('File troppo grande');
+    return buf.toString('utf8');
+  },
   async notify(rt, n) {
     needPerm(rt.perms.notify, 'notify');
     const c = U.cleanNotify(n, rt.pkg.name);

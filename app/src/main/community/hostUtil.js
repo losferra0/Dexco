@@ -93,6 +93,18 @@ function proxyBypass(domains) {
   return out.join(',');
 }
 
+// Declared domains for the integration page's own CSP (?net=), comma separated; odd entries are left out
+// (the page checks them again).
+function pageHosts(domains) {
+  const out = [];
+  for (const d of domains || []) {
+    if (typeof d !== 'string') continue;
+    const dom = d.toLowerCase().replace(/^\.+|\.+$/g, '');
+    if (/^[a-z0-9-]+(\.[a-z0-9-]+)*$/.test(dom) && !out.includes(dom)) out.push(dom);
+  }
+  return out.join(',');
+}
+
 // Only the stats fields the UI knows, copied by value; never the object an integration passed.
 function cleanStats(s) {
   if (!isPlainObject(s)) return undefined;
@@ -173,5 +185,5 @@ function makeStore(initial, max = STORAGE_MAX) {
 
 module.exports = {
   MAX_ARG_BYTES, MAX_GAMES_IN, STORAGE_MAX,
-  sizeOver, makeBucket, requestAllowed, proxyBypass, cleanStats, cleanNotify, parseRegValues, regKeyOk, regValueOk, makeStore,
+  sizeOver, makeBucket, requestAllowed, proxyBypass, pageHosts, cleanStats, cleanNotify, parseRegValues, regKeyOk, regValueOk, makeStore,
 };
