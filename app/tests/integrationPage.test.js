@@ -12,4 +12,6 @@ test('integration.html: CSP hash matches the inline loader, no eval allowed', ()
   assert.ok(csp.includes(`'sha256-${hash}'`), 'update the sha256 in the CSP');
   assert.ok(!/unsafe-eval/.test(csp));
   assert.ok(/object-src 'none'/.test(csp));
+  const prefetch = html.indexOf('<meta http-equiv="x-dns-prefetch-control" content="off">');
+  assert.ok(prefetch > 0 && prefetch < html.indexOf('<script'), 'DNS prefetch off before any script');
 });

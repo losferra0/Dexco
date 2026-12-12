@@ -96,6 +96,7 @@ function resolveLaunch(launch, perms) {
     if (!m || /[\0-\x20\x7f]/.test(launch.target)) return null;
     const scheme = m[1].toLowerCase();
     if (scheme.length < 2 || BLOCKED_SCHEMES.has(scheme)) return null; // 1 letter = drive path
+    if (scheme === 'exe') return null; // "exe" in launch is the run-programs permission, never a URI scheme
     const ok = Array.isArray(perms.launch) && perms.launch.some((x) => isStr(x) && x.toLowerCase() === scheme);
     return ok ? out : null;
   }

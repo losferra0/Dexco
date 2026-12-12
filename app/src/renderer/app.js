@@ -776,7 +776,16 @@ L.onIntegrations?.(() => loadCommunity());
 // Consent: the permissions in plain words (plus the game events every integration gets); enabled only on yes.
 async function integrationOn(i) {
   const lines = [...(i.permissions || []).map(([k, p]) => t(k, p)), t('Sapere quale gioco avvii')];
-  if (!(await ask(t('Attivare {name}?', { name: i.name }), lines.map((l) => '• ' + l).join('\n'), t('Attiva')))) return;
+  // The community theme is switched off while the consent is on screen, so it cannot hide or relabel it.
+  // A media query (not style.disabled) survives the theme's CSS being reloaded meanwhile.
+  const theme = document.getElementById('community-theme');
+  const media = theme?.getAttribute('media');
+  theme?.setAttribute('media', 'not all');
+  let yes;
+  try { yes = await ask(t('Attivare {name}?', { name: i.name }), lines.map((l) => '• ' + l).join('\n'), t('Attiva')); } finally {
+    if (theme) { if (media == null) theme.removeAttribute('media'); else theme.setAttribute('media', media); }
+  }
+  if (!yes) return;
   try { await L.integrationEnable(i.id, i.requested); } catch (e) {
     const err = String(e?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
     toast(t('Impossibile attivare {name}: {error}', { name: i.name, error: t(err) })); // main's reasons are DICT keys

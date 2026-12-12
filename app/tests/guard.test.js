@@ -92,6 +92,10 @@ test('checkLaunch: uri', () => {
   assert.strictEqual(g.checkLaunch({ type: 'uri', target: 'steam://x', args: 'no' }, perms({ launch: ['steam'] })), false);
   assert.strictEqual(g.checkLaunch(null, perms({ launch: ['steam'] })), false);
   assert.strictEqual(g.checkLaunch({ type: 'cmd', target: 'steam://x' }, perms({ launch: ['steam'] })), false);
+  // "exe" is the run-programs permission, never a URI scheme
+  for (const t of ['exe://x', 'EXE:foo']) {
+    assert.strictEqual(g.checkLaunch({ type: 'uri', target: t }, perms({ launch: ['exe', 'steam'] })), false, t);
+  }
 });
 
 test('checkLaunch: exe', () => {
