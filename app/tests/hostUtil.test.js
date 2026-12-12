@@ -106,21 +106,57 @@ test('regKeyOk / regValueOk: short hives only, no switches', () => {
   assert.ok(!U.regValueOk(3));
 });
 
-test('storage: set, get, delete, limits, prototype keys', () => {
-  let d = Object.create(null);
-  d = U.storageSet(d, 'a', { n: 1 });
-  assert.deepStrictEqual(U.storageGet(d, 'a'), { n: 1 });
-  assert.strictEqual(U.storageGet(d, 'missing'), null);
-  assert.strictEqual(U.storageGet(d, 'toString'), null);
-  d = U.storageSet(d, '__proto__', 1);
-  assert.strictEqual(U.storageGet(d, '__proto__'), 1);
+test('makeStore: set, get, delete, limits, prototype keys, size kept in memory', () => {
+  const d = U.makeStore(null);
+  d.set('a', { n: 1 });
+  assert.deepStrictEqual(d.get('a'), { n: 1 });
+  assert.strictEqual(d.get('missing'), null);
+  assert.strictEqual(d.get('toString'), null);
+  d.set('__proto__', 1);
+  assert.strictEqual(d.get('__proto__'), 1);
   assert.strictEqual(({}).polluted, undefined);
-  d = U.storageSet(d, 'a', undefined);
-  assert.strictEqual(U.storageGet(d, 'a'), null);
-  assert.throws(() => U.storageSet(d, '', 1));
-  assert.throws(() => U.storageSet(d, 'k'.repeat(201), 1));
-  assert.throws(() => U.storageSet(d, 'big', 'x'.repeat(2000), 1000));
-  let e = Object.create(null);
-  e = U.storageSet(e, 'a', 'x'.repeat(600), 1000);
-  assert.throws(() => U.storageSet(e, 'b', 'x'.repeat(600), 1000));
+  d.set('a', undefined);
+  assert.strictEqual(d.get('a'), null);
+  assert.throws(() => d.set('', 1));
+  assert.throws(() => d.set('k'.repeat(201), 1));
+  const e = U.makeStore(null, 1000);
+  assert.throws(() => e.set('big', 'x'.repeat(2000)));
+  e.set('a', 'x'.repeat(600));
+  assert.throws(() => e.set('b', 'x'.repeat(600)));
+  e.set('a', 'x'.repeat(300)); // replacing frees the old size
+  e.set('b', 'x'.repeat(600));
+  assert.ok(e.size() <= 1000 && Math.abs(e.size() - e.json().length) < 10);
+  const f = U.makeStore({ k: [1, 2], drop: undefined });
+  assert.deepStrictEqual(JSON.parse(f.json()), { k: [1, 2] });
+});
+
+test('sizeOver: hostile shapes cost little (sparse arrays, typed arrays, wide objects)', () => {
+  const sparse = []; sparse.length = 3e7;
+  const bytes = new Uint8Array(20 * 1024 * 1024), buf = new ArrayBuffer(20 * 1024 * 1024), floats = { a: new Float64Array(1e6) };
+  const t0 = Date.now();
+  assert.strictEqual(U.sizeOver(sparse), true);
+  assert.strictEqual(U.sizeOver(bytes), true);
+  assert.strictEqual(U.sizeOver(buf), true);
+  assert.strictEqual(U.sizeOver(floats), true);
+  assert.strictEqual(U.sizeOver(new Map([[1, 2]])), true);
+  assert.strictEqual(U.sizeOver(new Uint8Array(100)), false);
+  assert.ok(Date.now() - t0 < 50, `took ${Date.now() - t0} ms`);
+  const wide = {}; for (let i = 0; i < 300000; i++) wide['k' + i] = 1;
+  const t1 = Date.now();
+  assert.strictEqual(U.sizeOver(wide), true);
+  assert.ok(Date.now() - t1 < 100, `wide object took ${Date.now() - t1} ms`);
+});
+
+test('makeBucket: burst, refill, per key', () => {
+  const take = U.makeBucket(20, 40);
+  let ok = 0;
+  for (let i = 0; i < 100; i++) if (take('a', 1000)) ok++;
+  assert.strictEqual(ok, 40);
+  assert.strictEqual(take('b', 1000), true);
+  assert.strictEqual(take('a', 1000), false);
+  assert.strictEqual(take('a', 1050), true); // 50 ms -> one token
+  assert.strictEqual(take('a', 1050), false);
+  let later = 0;
+  for (let i = 0; i < 100; i++) if (take('a', 9000)) later++;
+  assert.strictEqual(later, 40); // never more than the burst
 });

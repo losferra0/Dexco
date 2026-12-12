@@ -15,32 +15,36 @@ const TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', '
 
 function artDir(dataRoot, id) { return path.join(dataRoot, id, 'art'); }
 
-function dirSize(dir) {
-  let n = 0;
-  try { for (const f of fs.readdirSync(dir)) { try { n += fs.statSync(path.join(dir, f)).size; } catch { /* gone */ } } } catch { /* none yet */ }
-  return n;
+const sha = (url) => crypto.createHash('sha1').update(url).digest('hex');
+
+// In-memory index of the art folder (sha1 -> file URL) and its size, read once per run of an integration:
+// lookups then cost no disk access. `state` is per integration.
+function index(dataRoot, id, state) {
+  if (state.index) return state.index;
+  state.index = new Map();
+  state.used = 0;
+  const dir = artDir(dataRoot, id);
+  try {
+    for (const f of fs.readdirSync(dir)) {
+      const m = /^([0-9a-f]{40})\.(\w+)$/.exec(f);
+      try { state.used += fs.statSync(path.join(dir, f)).size; } catch { /* gone */ }
+      if (m && Object.values(TYPES).includes(m[2])) state.index.set(m[1], pathToFileURL(path.join(dir, f)).href);
+    }
+  } catch { /* none yet */ }
+  return state.index;
 }
 
 // Already downloaded: file URL, else null.
-function cached(dataRoot, id, url) {
-  const dir = artDir(dataRoot, id);
-  const base = crypto.createHash('sha1').update(url).digest('hex');
-  for (const ext of Object.values(TYPES)) {
-    const p = path.join(dir, `${base}.${ext}`);
-    if (fs.existsSync(p)) return pathToFileURL(p).href;
-  }
-  return null;
-}
+function cached(dataRoot, id, url, state) { return index(dataRoot, id, state).get(sha(url)) || null; }
 
 // Downloads `url` (already checked against perms.network) with the integration's session.
 // Returns the file:// URL or null (refused, too big, not an image, network error).
 async function download(ses, dataRoot, id, url, network, state) {
   if (!hostAllowed(url, network)) return null;
-  const hit = cached(dataRoot, id, url);
+  const hit = cached(dataRoot, id, url, state);
   if (hit) return hit;
-  const dir = artDir(dataRoot, id);
-  if (state.used === undefined) state.used = dirSize(dir);
   if (state.used > BUDGET) return null;
+  const dir = artDir(dataRoot, id);
   try {
     const res = await ses.fetch(url, { signal: AbortSignal.timeout(15000), credentials: 'omit' });
     if (!res.ok || !hostAllowed(res.url || url, network)) return null;
@@ -57,23 +61,25 @@ async function download(ses, dataRoot, id, url, network, state) {
       chunks.push(Buffer.from(value));
     }
     fs.mkdirSync(dir, { recursive: true });
-    const p = path.join(dir, `${crypto.createHash('sha1').update(url).digest('hex')}.${ext}`);
-    fs.writeFileSync(p + '.tmp', Buffer.concat(chunks));
-    fs.renameSync(p + '.tmp', p);
+    const p = path.join(dir, `${sha(url)}.${ext}`);
+    await fs.promises.writeFile(p + '.tmp', Buffer.concat(chunks));
+    await fs.promises.rename(p + '.tmp', p);
     state.used += size;
-    return pathToFileURL(p).href;
+    const href = pathToFileURL(p).href;
+    state.index.set(sha(url), href);
+    return href;
   } catch (e) {
     return null;
   }
 }
 
 // One image of an integration: local file inside perms.files -> its file URL; remote -> cached copy,
-// or null when not downloaded yet. `queue` collects remote URLs to download later.
-function resolve(dataRoot, id, value, perms, queue) {
+// or null when not downloaded yet. `queue` (Set) collects remote URLs to download later.
+function resolve(dataRoot, id, value, perms, queue, state) {
   if (typeof value !== 'string') return null;
   if (/^https:/i.test(value)) {
     if (!hostAllowed(value, perms.network)) return null;
-    const hit = cached(dataRoot, id, value);
+    const hit = cached(dataRoot, id, value, state);
     if (!hit && queue) queue.add(value);
     return hit;
   }

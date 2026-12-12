@@ -11,8 +11,10 @@ const STORAGE_MAX = 1024 * 1024; // whole storage file, JSON
 
 const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
-// True when the JSON size of `v` is over `limit` bytes (approximate: UTF-16 length). Walks the value and
-// stops as soon as the limit is passed, so a huge payload costs little. Cycles and odd types count as over.
+// True when the JSON size of `v` is over `limit` bytes (approximate: UTF-16 length). Cost is bounded by
+// the limit, not by the value: array lengths are counted before their items are looked at (a sparse array
+// of length 3e7 is 13 bytes over IPC), binary data counts 8 bytes per byte (its JSON form), and keys are walked one by one
+// with an early stop. Cycles, Maps, Sets and odd types count as over.
 function sizeOver(v, limit = MAX_ARG_BYTES) {
   let total = 0;
   const seen = new Set();
@@ -25,15 +27,39 @@ function sizeOver(v, limit = MAX_ARG_BYTES) {
     else if (typeof x === 'object') {
       if (seen.has(x)) return true;
       seen.add(x);
-      if (Array.isArray(x)) { total += 2 + x.length; for (const y of x) stack.push(y); } else {
-        const keys = Object.keys(x);
+      if (ArrayBuffer.isView(x) || x instanceof ArrayBuffer) total += x.byteLength * 8 + 2; // as JSON each byte is "k":n,
+      else if (Array.isArray(x)) {
+        total += 2 + x.length;
+        if (total > limit) return true;
+        for (let i = 0; i < x.length; i++) stack.push(x[i]);
+      } else if (x instanceof Map || x instanceof Set) return true;
+      else {
         total += 2;
-        for (const k of keys) { total += k.length + 4; stack.push(x[k]); }
+        for (const k in x) {
+          if (!Object.prototype.hasOwnProperty.call(x, k)) continue;
+          total += k.length + 4;
+          if (total > limit) return true;
+          stack.push(x[k]);
+        }
       }
     } else return true; // functions, symbols, bigint: not plain data
     if (total > limit) return true;
   }
   return false;
+}
+
+// Token bucket: `rate` calls a second, up to `burst` at once. take(key) -> false when over.
+function makeBucket(rate, burst) {
+  const b = new Map();
+  return (key, now = Date.now()) => {
+    let e = b.get(key);
+    if (!e) { e = { tokens: burst, t: now }; b.set(key, e); }
+    e.tokens = Math.min(burst, e.tokens + ((now - e.t) / 1000) * rate);
+    e.t = now;
+    if (e.tokens < 1) return false;
+    e.tokens -= 1;
+    return true;
+  };
 }
 
 // Webrequest filter decision for an integration's session. Allowed: the host page itself, files inside
@@ -114,24 +140,38 @@ function regKeyOk(key) { return typeof key === 'string' && key.length <= 400 && 
 // Value names that reg.exe could read as a switch are refused.
 function regValueOk(v) { return v === undefined || v === null || (typeof v === 'string' && v.length <= 200 && !/^[/-]/.test(v) && !/[\0-\x1f]/.test(v)); }
 
-// Private storage: returns the new object, or throws when the key is bad or the result is too big.
-function storageSet(data, key, value, max = STORAGE_MAX) {
-  if (typeof key !== 'string' || !key || key.length > 200) throw new Error('Chiave non valida');
-  const next = Object.assign(Object.create(null), data);
-  if (value === undefined || value === null) delete next[key];
-  else {
-    if (sizeOver(value, max)) throw new Error('Archivio pieno');
-    next[key] = JSON.parse(JSON.stringify(value));
+// Private storage of one integration, kept in memory with the JSON size of each entry, so a set costs
+// the size of its value, not of the whole store. set() throws when the key is bad or the store would pass max.
+function makeStore(initial, max = STORAGE_MAX) {
+  const data = Object.create(null);
+  const sizes = new Map();
+  let total = 2;
+  const entry = (k, json) => JSON.stringify(k).length + json.length + 2;
+  if (initial && typeof initial === 'object' && !Array.isArray(initial)) {
+    for (const k of Object.keys(initial)) {
+      const json = JSON.stringify(initial[k]);
+      if (json === undefined) continue;
+      data[k] = initial[k]; sizes.set(k, entry(k, json)); total += sizes.get(k);
+    }
   }
-  if (JSON.stringify(next).length > max) throw new Error('Archivio pieno');
-  return next;
-}
-function storageGet(data, key) {
-  if (typeof key !== 'string') return null;
-  return Object.prototype.hasOwnProperty.call(data, key) ? data[key] : null;
+  return {
+    get(key) { return typeof key === 'string' && sizes.has(key) ? data[key] : null; },
+    set(key, value) {
+      if (typeof key !== 'string' || !key || key.length > 200) throw new Error('Chiave non valida');
+      const old = sizes.get(key) || 0;
+      if (value === undefined || value === null) { if (old) { delete data[key]; sizes.delete(key); total -= old; } return; }
+      if (sizeOver(value, max)) throw new Error('Archivio pieno');
+      const json = JSON.stringify(value);
+      const size = entry(key, json);
+      if (total - old + size > max) throw new Error('Archivio pieno');
+      data[key] = JSON.parse(json); sizes.set(key, size); total += size - old;
+    },
+    size: () => total,
+    json: () => JSON.stringify(data),
+  };
 }
 
 module.exports = {
   MAX_ARG_BYTES, MAX_GAMES_IN, STORAGE_MAX,
-  sizeOver, requestAllowed, proxyBypass, cleanStats, cleanNotify, parseRegValues, regKeyOk, regValueOk, storageSet, storageGet,
+  sizeOver, makeBucket, requestAllowed, proxyBypass, cleanStats, cleanNotify, parseRegValues, regKeyOk, regValueOk, makeStore,
 };

@@ -33,6 +33,7 @@ const byWc = new Map(); // webContents id -> integration id
 const everWc = new Set(); // webContents ids that ever belonged to an integration (log filtering)
 const configured = new WeakSet(); // sessions with one-time listeners
 const notifyLimit = makeLimiter(5000);
+const callBucket = U.makeBucket(20, 40); // every int:* call: 20 a second, bursts of 40
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const alive = (rt) => running.get(rt.id) === rt && rt.state === 'running';
 const changed = () => opts.onChange?.();
@@ -74,7 +75,7 @@ function setupSession(ses, rt) {
 
 async function start(pkg, perms) {
   stop(pkg.id);
-  const rt = { id: pkg.id, pkg, perms, state: 'running', error: null, errorParams: null, games: [], gameSrc: [], badge: 0, logs: 0, inflight: 0, artState: {}, gamesSeq: 0, gamesNext: 0, t0: Date.now(), lastSeen: Date.now() };
+  const rt = { id: pkg.id, pkg, perms, state: 'running', error: null, errorParams: null, games: [], badge: 0, logs: 0, inflight: 0, artState: {}, gamesSeq: 0, gamesNext: 0, t0: Date.now(), lastSeen: Date.now() };
   running.set(pkg.id, rt);
   let main = null;
   try { main = pathAllowed(path.join(pkg.dir, pkg.manifest.main), [pkg.dir]); if (main && !fs.statSync(main).isFile()) main = null; } catch { main = null; }
@@ -133,7 +134,7 @@ function fail(rt, error, params) {
   console.error(`[int:${rt.id}] in errore: ${error}${params ? ' ' + JSON.stringify(params) : ''}`);
   teardown(rt, true);
   const had = rt.games.length;
-  rt.games = []; rt.gameSrc = [];
+  rt.games = [];
   if (had) opts.onGamesChanged();
   if (rt.perms.panel) opts.onPanelsChanged();
   changed();
@@ -155,35 +156,52 @@ function stop(id) {
 function needPerm(ok, name) { if (!ok) throw new Error(`Permesso mancante: ${name}`); }
 const denied = (real) => !!(opts.denyRoots && opts.denyRoots.length && pathAllowed(real, opts.denyRoots));
 
-// Final game objects: stats copied by value, images as file:// URLs (remote ones once downloaded).
-function finishGame(rt, g, queue) {
-  const out = { id: g.id, source: g.source, title: g.title, installed: g.installed, launch: g.launch, images: {} };
-  const stats = U.cleanStats(g.stats);
-  if (stats) out.stats = stats;
-  for (const [k, v] of Object.entries(g.images || {})) {
-    const u = art.resolve(opts.dataRoot, rt.id, v, rt.perms, queue);
-    if (u) out.images[k] = u;
-  }
-  return out;
+// Final game objects, in one pass: stats copied by value, images as file:// URLs. Remote images not
+// downloaded yet are left out and listed in `misses` ({ i: game index, key, url }) for fetchArt.
+function finishGames(rt, list, misses) {
+  return list.map((g, i) => {
+    const out = { id: g.id, source: g.source, title: g.title, installed: g.installed, launch: g.launch, images: {} };
+    const stats = U.cleanStats(g.stats);
+    if (stats) out.stats = stats;
+    for (const [key, v] of Object.entries(g.images || {})) {
+      const queue = new Set();
+      const u = art.resolve(opts.dataRoot, rt.id, v, rt.perms, queue, rt.artState);
+      if (u) out.images[key] = u; else if (queue.size) misses.push({ i, key, url: v });
+    }
+    return out;
+  });
 }
 
-async function fetchArt(rt, urls, seq) {
-  const list = [...urls];
-  let i = 0, got = 0;
+// Downloads the missing images (4 at a time), then patches only the games that got one.
+async function fetchArt(rt, misses, seq) {
+  const urls = [...new Set(misses.map((m) => m.url))];
+  const got = new Map();
+  let i = 0;
   await Promise.all([0, 1, 2, 3].map(async () => {
-    while (i < list.length && alive(rt) && rt.gamesSeq === seq) {
-      if (await art.download(rt.ses, opts.dataRoot, rt.id, list[i++], rt.perms.network, rt.artState)) got++;
+    while (i < urls.length && alive(rt) && rt.gamesSeq === seq) {
+      const url = urls[i++];
+      const href = await art.download(rt.ses, opts.dataRoot, rt.id, url, rt.perms.network, rt.artState);
+      if (href) got.set(url, href);
     }
   }));
-  if (got && alive(rt) && rt.gamesSeq === seq) { rt.games = rt.gameSrc.map((g) => finishGame(rt, g, null)); opts.onGamesChanged(); }
+  if (!got.size || !alive(rt) || rt.gamesSeq !== seq) return;
+  const next = rt.games.slice();
+  for (const m of misses) {
+    const href = got.get(m.url);
+    if (!href) continue;
+    if (next[m.i] === rt.games[m.i]) next[m.i] = { ...next[m.i], images: { ...next[m.i].images } };
+    next[m.i].images[m.key] = href;
+  }
+  rt.games = next;
+  opts.onGamesChanged();
 }
 
 function storageFile(rt) { return path.join(opts.dataRoot, rt.id + '.json'); }
 function storage(rt) {
   if (!rt.store) {
-    let data = {};
-    try { const v = JSON.parse(fs.readFileSync(storageFile(rt), 'utf8')); if (v && typeof v === 'object' && !Array.isArray(v)) data = v; } catch { /* none yet */ }
-    rt.store = Object.assign(Object.create(null), data);
+    let data = null;
+    try { data = JSON.parse(fs.readFileSync(storageFile(rt), 'utf8')); } catch { /* none yet */ }
+    rt.store = U.makeStore(data);
   }
   return rt.store;
 }
@@ -191,7 +209,7 @@ function flushStorage(rt) {
   if (!rt.storeDirty) return;
   clearTimeout(rt.storeTimer);
   rt.storeDirty = false;
-  try { const f = storageFile(rt); fs.writeFileSync(f + '.tmp', JSON.stringify(rt.store)); fs.renameSync(f + '.tmp', f); } catch (e) { console.error(`[int:${rt.id}] storage:`, e.message); }
+  try { const f = storageFile(rt); fs.writeFileSync(f + '.tmp', rt.store.json()); fs.renameSync(f + '.tmp', f); } catch (e) { console.error(`[int:${rt.id}] storage:`, e.message); }
 }
 
 const API = {
@@ -200,7 +218,7 @@ const API = {
     const c = U.cleanNotify(n, rt.pkg.name);
     if (!c) throw new Error('Notifica non valida');
     if (!notifyLimit(rt.id)) return false; // dropped, not queued
-    let icon = c.icon ? art.resolve(opts.dataRoot, rt.id, c.icon, rt.perms, null) : null;
+    let icon = c.icon ? art.resolve(opts.dataRoot, rt.id, c.icon, rt.perms, null, rt.artState) : null;
     if (!icon && c.icon && /^https:/i.test(c.icon)) icon = await art.download(rt.ses, opts.dataRoot, rt.id, c.icon, rt.perms.network, rt.artState);
     if (!alive(rt)) return false;
     opts.notify.push({ kind: 'integration', title: c.title, text: c.text, where: c.where, icon: icon || undefined });
@@ -215,12 +233,12 @@ const API = {
     if (!alive(rt) || rt.gamesSeq !== seq) return null; // a newer list came in meanwhile
     rt.gamesNext = Date.now() + GAMES_GAP_MS;
     const before = Array.isArray(list) ? list.length : 0;
-    rt.gameSrc = sanitizeGames(rt.id, list, rt.perms).filter((g) => g.launch.type !== 'exe' || (!denied(g.launch.target) && !(g.launch.cwd && denied(g.launch.cwd))));
-    if (rt.gameSrc.length < before) log(rt, `games.set: ${before - rt.gameSrc.length} giochi scartati`);
-    const queue = new Set();
-    rt.games = rt.gameSrc.map((g) => finishGame(rt, g, queue));
+    const src = sanitizeGames(rt.id, list, rt.perms).filter((g) => g.launch.type !== 'exe' || (!denied(g.launch.target) && !(g.launch.cwd && denied(g.launch.cwd))));
+    if (src.length < before) log(rt, `games.set: ${before - src.length} giochi scartati`);
+    const misses = [];
+    rt.games = finishGames(rt, src, misses);
     opts.onGamesChanged();
-    if (queue.size) fetchArt(rt, queue, seq).catch((e) => log(rt, `immagini: ${e.message}`));
+    if (misses.length) fetchArt(rt, misses, seq).catch((e) => log(rt, `immagini: ${e.message}`));
     return rt.games.length;
   },
   async 'files.read'(rt, p, enc) {
@@ -258,9 +276,9 @@ const API = {
     if (v !== rt.badge) { rt.badge = v; opts.onPanelsChanged(); }
     return v;
   },
-  async 'storage.get'(rt, key) { return U.storageGet(storage(rt), key); },
+  async 'storage.get'(rt, key) { return storage(rt).get(key); },
   async 'storage.set'(rt, key, value) {
-    rt.store = U.storageSet(storage(rt), key, value);
+    storage(rt).set(key, value);
     rt.storeDirty = true;
     clearTimeout(rt.storeTimer);
     rt.storeTimer = setTimeout(() => flushStorage(rt), 500);
@@ -280,6 +298,7 @@ function setupIpc() {
     const rt = caller(e);
     if (!rt) throw new Error('Integrazione non attiva');
     rt.lastSeen = Date.now();
+    if (!callBucket(rt.id)) throw new Error('rate'); // before any other work
     if (args.length > 3) throw new Error('Argomenti non validi');
     if (name === 'games.set' && Array.isArray(args[0]) && args[0].length > U.MAX_GAMES_IN) throw new Error('Troppi giochi');
     if (args.some((a) => U.sizeOver(a))) throw new Error('Dati troppo grandi');

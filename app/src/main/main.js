@@ -150,27 +150,45 @@ function withOwnStats(list) {
 }
 
 // Built-in libraries first, then the games of running integrations: on equal ids the built-in one wins.
+// Only built-in games get Steam artwork; an integration's art comes from the integration alone.
 let scanned = null; // last result of libraries.scanAll()
-async function rebuild() {
+let filled = null; // `scanned` with artwork filled in
+async function rebuildOnce() {
+  if (!filled) {
+    const art = readJson('artwork.json', {});
+    const list = scanned || [];
+    filled = await artwork.fill(list, art);
+    if (scanned !== list) filled = null; // a newer scan came in meanwhile: the next rebuild fills it
+    writeJson('artwork.json', art);
+  }
   const byId = new Map();
-  for (const g of [...(scanned || []), ...integrations.games()]) if (!byId.has(g.id)) byId.set(g.id, g);
-  const art = readJson('artwork.json', {});
-  const list = await artwork.fill([...byId.values()].sort((a, b) => a.title.localeCompare(b.title)), art);
-  writeJson('artwork.json', art);
-  games = withOwnStats(list);
+  // Read the integration games now, as they are applied: a failed integration's games never come back.
+  for (const g of [...(filled || scanned || []), ...integrations.games()]) if (!byId.has(g.id)) byId.set(g.id, g);
+  games = withOwnStats([...byId.values()].sort((a, b) => a.title.localeCompare(b.title)));
   writeJson('games.json', games);
   win?.webContents.send('games:updated', games);
   return games;
 }
+// At most one rebuild running and one waiting; callers while one waits share it.
+let rebuildRun = null, rebuildNext = null;
+function rebuild() {
+  if (!rebuildRun) {
+    rebuildRun = rebuildOnce().finally(() => { rebuildRun = null; });
+    return rebuildRun;
+  }
+  const next = () => { rebuildNext = null; return rebuild(); };
+  rebuildNext ??= rebuildRun.then(next, next);
+  return rebuildNext;
+}
 function refresh() {
-  refreshing ??= libraries.scanAll().then((list) => { scanned = list; return rebuild(); }).finally(() => { refreshing = null; });
+  refreshing ??= libraries.scanAll().then((list) => { scanned = list; filled = null; return rebuild(); }).finally(() => { refreshing = null; });
   return refreshing;
 }
 // An integration changed its games: merge again without rescanning the libraries (debounced).
 let rebuildTimer = null;
 function integrationGamesChanged() {
   clearTimeout(rebuildTimer);
-  rebuildTimer = setTimeout(() => { (scanned && !refreshing ? rebuild() : refresh()).catch((e) => console.error('[int] games', e)); }, 300);
+  rebuildTimer = setTimeout(() => { (scanned ? rebuild() : refresh()).catch((e) => console.error('[int] games', e)); }, 300);
 }
 
 function applyAutostart() {
