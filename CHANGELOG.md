@@ -1,9 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 – 2026-12-12
 
+- Setup: when Dexco is already installed, the installer asks whether to **repair** it (install again, keeping games, settings and themes) or to **uninstall** it.
+- Interface size: it now stops growing where the interface no longer fits the screen, the settings categories scroll, and **Ctrl+0** sets it back to 100%.
+- New start-up animation colors, matching the red Dexco icon.
 - In-game menu: with many entries (Discord, integration panels) the game picture shrinks so every entry fits; "Close game" no longer runs into the clock.
 - Themes can style one page only with `html[data-page="launcher" | "overlay" | "notify"]`, so a background meant for the launcher doesn't cover the game.
+- New example theme: **Brace** (examples/themes/brace).
 
 ## 0.2.0 – 2026-12-12
 

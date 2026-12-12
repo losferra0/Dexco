@@ -132,7 +132,7 @@ const DICT = {
   'Complete': ['Full', 'Vollständig', 'Complètes'],
   'Ridotte': ['Reduced', 'Reduziert', 'Réduites'],
   'Dimensione interfaccia': ['Interface size', 'Größe der Oberfläche', 'Taille de l’interface'],
-  'Più grande per giocare dal divano.': ['Bigger for playing from the couch.', 'Größer zum Spielen vom Sofa aus.', 'Plus grand pour jouer depuis le canapé.'],
+  'Più grande per giocare dal divano. Ctrl+0 la riporta al 100%.': ['Bigger for playing from the couch. Ctrl+0 sets it back to 100%.', 'Größer zum Spielen vom Sofa. Strg+0 setzt sie auf 100 % zurück.', 'Plus grande pour jouer depuis le canapé. Ctrl+0 la remet à 100 %.'],
   'Giochi in home': ['Games on home', 'Spiele auf der Startseite', 'Jeux sur l’accueil'],
   'Quanti giochi recenti mostrare nella prima riga.': ['How many recent games to show in the first row.', 'Wie viele zuletzt gespielte Spiele in der ersten Reihe angezeigt werden.', 'Combien de jeux récents afficher sur la première ligne.'],
   'Ordine della libreria': ['Library order', 'Sortierung der Bibliothek', 'Ordre de la bibliothèque'],

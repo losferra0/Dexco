@@ -1,0 +1,6 @@
+{
+  "id": "brace", "name": "Brace", "author": "lo.sferra", "version": "1.0.0",
+  "dexco": ">=0.2.0",
+  "colors": { "mode": "fixed", "accent": "#c8201f", "bg": "#0c0908", "fg": "#f3ead8" },
+  "css": "theme.css"
+}

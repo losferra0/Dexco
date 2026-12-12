@@ -1,7 +1,7 @@
 {
   "name": "dexco",
   "productName": "Dexco",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Dexco turns your Windows PC into a console: one controller-first launcher for Steam, Epic, EA, Ubisoft and Xbox games.",
   "main": "src/main/main.js",
   "scripts": {
@@ -40,7 +40,14 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "Dexco",
-      "differentialPackage": false
+      "differentialPackage": false,
+      "include": "build/installer.nsh",
+      "installerLanguages": [
+        "en_US",
+        "it_IT",
+        "de_DE",
+        "fr_FR"
+      ]
     },
     "msi": {
       "oneClick": false,

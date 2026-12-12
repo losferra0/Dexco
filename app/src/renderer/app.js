@@ -675,7 +675,7 @@ function settingCats() {
       choice(t('Animazioni'), t('Ridotte: passaggi istantanei, meno movimento.'), 'motion', [['full', t('Complete')], ['reduced', t('Ridotte')]]),
       choice(t('Dimensione copertine'), t('Più piccole: più giochi sullo schermo.'), 'cardSize', [['s', t('Piccole')], ['m', t('Medie')], ['l', t('Grandi')]]),
       choice(t('Orologio'), null, 'clock', [['24', t('24 ore')], ['12', t('12 ore')], ['off', t('Nascosto')]]),
-      choice(t('Dimensione interfaccia'), t('Più grande per giocare dal divano.'), 'uiScale', [[90, '90%'], [100, '100%'], [110, '110%'], [125, '125%'], [150, '150%']]),
+      choice(t('Dimensione interfaccia'), t('Più grande per giocare dal divano. Ctrl+0 la riporta al 100%.'), 'uiScale', [[90, '90%'], [100, '100%'], [110, '110%'], [125, '125%'], [150, '150%']]),
     ] },
     { id: 'library', label: t('Libreria'), rows: () => [
       choice(t('Giochi in home'), t('Quanti giochi recenti mostrare nella prima riga.'), 'homeCount', [[5, '5'], [8, '8'], [10, '10'], [15, '15']]),
@@ -840,7 +840,8 @@ async function save(patch) {
 function applySettings() {
   const s = st.settings;
   st.showAll = !!s.showAll;
-  document.documentElement.style.fontSize = `calc(clamp(14px, 1.2vw, 26px) * ${(Number(s.uiScale) || 100) / 100})`;
+  // Capped by the window height, so at a large size on a short screen everything (settings included) still fits.
+  document.documentElement.style.fontSize = `min(calc(clamp(14px, 1.2vw, 26px) * ${(Number(s.uiScale) || 100) / 100}), 2.7vh)`;
   reduced = sysReduced || s.motion === 'reduced';
   body.classList.toggle('calm', reduced);
   body.dataset.card = s.cardSize || 'm';
@@ -917,7 +918,7 @@ function markSettings() {
   [...cats].forEach((x, k) => x.classList.toggle('focus', sset.pane === 'cats' && k === sset.cat));
   const f = sset.pane === 'rows' ? rows[sset.row] : cats[sset.cat];
   f?.focus({ preventScroll: true });
-  if (sset.pane === 'rows') f?.scrollIntoView({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' });
+  f?.scrollIntoView({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' });
 }
 function settingsAct(a) {
   const n = st.rows.length, cats = $('set-cats').children.length;
@@ -1028,6 +1029,7 @@ addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); answer(true); } else if (e.key === 'Escape') { e.preventDefault(); answer(false); }
     return; // Tab moves between fields
   }
+  if (e.ctrlKey && e.key === '0') { e.preventDefault(); save({ uiScale: 100 }); return; } // way back from an interface size that is too big
   if (e.key === 'Tab') { e.preventDefault(); act(e.shiftKey ? 'prevTab' : 'nextTab'); return; }
   if (st.searching) {
     if (e.key === 'Escape' || e.key === 'Enter' || e.key === 'ArrowDown') { e.preventDefault(); act(KEYS[e.key]); }
