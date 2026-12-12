@@ -85,3 +85,34 @@ test('themeCss: url() inside image-set() points into the theme folder', () => {
   assert.strictEqual((out.match(/img\/c\.png/g) || []).length, 1);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('cleanCss: image-set/src/cross-fade arguments are an allowlist (no var(), strings or other functions)', () => {
+  const bad = [
+    'body{--u:"https://evil.example/x.png";background-image:image-set(var(--u) 1x)}',
+    'body{--u:"https://evil.example/x.png";background-image:-webkit-image-set(var(--u))}',
+    'body{background-image:cross-fade("https://evil.example/x.png", url(a.png), 50%)}',
+    'body{--u:"https://evil.example/x.png";background-image:-webkit-cross-fade(var(--u), url(a.png), 50%)}',
+    'body{--u:"https://evil.example/x.png";background-image:src(var(--u))}',
+    'body{background-image:image-set(env(x) 1x)}',
+    'body{background-image:image-set(attr(data-u) 1x)}',
+    'body{background-image:IMAGE-SET(url(a.png) 1x, "https://evil.example/y.png" 2x)}',
+    'body{background-image:cross-fade(image-set(var(--u) 1x), url(a.png))}',
+  ];
+  for (const css of bad) {
+    const out = cleanCss(css);
+    assert.ok(!/(image-set|cross-fade|src)\(/i.test(out), `kept the function: ${css} -> ${out}`);
+    assert.ok(!/var\(|env\(|attr\(/.test(out.replace(/--u:[^;]*;/, '')), out);
+  }
+});
+
+test('cleanCss: allowed image-set/cross-fade arguments survive', () => {
+  for (const css of [
+    'a{background:image-set(url(a.png) 1x, url(b.png) 2dppx, url(c.png) 192dpi)}',
+    'a{background:image-set(url(a.avif) type("image/avif"), url(a.png) type(\'image/png\'))}',
+    'a{background:-webkit-cross-fade(url(a.png), url(b.png), 30%)}',
+    'a{background:cross-fade(url(a.png) 25%, url(b.png))}',
+  ]) assert.strictEqual(cleanCss(css), css);
+  assert.ok(!cleanCss('a{background:cross-fade(url(a.png), url(b.png), 30x)}').includes('cross-fade'));
+  assert.ok(!cleanCss('a{background:image-set(url(a.png) 50%)}').includes('image-set'));
+  assert.ok(!cleanCss('a{background:cross-fade(url(a.png) type("image/png"))}').includes('cross-fade'));
+});

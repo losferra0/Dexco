@@ -75,15 +75,22 @@ function stripOnce(css) {
   let out = css.replace(/\/\*[\s\S]*?\*\//g, ' '); // a comment separates tokens, it must not glue them
   out = out.replace(/@import\b[^;{}]*;?/gi, '');
   out = out.replace(URL_RE, (m, a, b, c) => (safeRelative(a ?? b ?? c ?? '') ? m : 'none'));
-  // image-set() / src(): only url(...) arguments are allowed (checked above); a bare string drops the whole function.
-  const FN = /(?<![\w-])(?:-webkit-)?image-set\(|(?<![\w-])src\(/gi;
+  // image-set(), src() and cross-fade() can turn a string (or a var() holding one) into a request, so their
+  // arguments are an allowlist: url(...) (checked above), resolutions, type("...") in image-set, percentages in
+  // cross-fade, commas and whitespace. Anything else (strings, var(), env(), attr(), nested functions) drops the
+  // whole function.
+  const FN = /(?<![\w-])(?:-webkit-)?(image-set|cross-fade)\(|(?<![\w-])(src)\(/gi;
   let m;
   while ((m = FN.exec(out))) {
+    const kind = (m[1] || m[2]).toLowerCase();
     const open = m.index + m[0].length - 1;
     const end = closeParen(out, open);
-    const inner = end < 0 ? out.slice(open + 1) : out.slice(open + 1, end);
-    const bad = end < 0 || /["']/.test(inner.replace(URL_RE, ''));
-    if (bad) {
+    let rest = end < 0 ? '' : out.slice(open + 1, end).replace(URL_RE, ' ');
+    if (kind === 'image-set') rest = rest.replace(/(?<![\w-])type\(\s*(?:"[^"]*"|'[^']*')\s*\)/gi, ' ');
+    const num = '[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:e[+-]?\\d+)?';
+    const unit = kind === 'image-set' ? '(?:x|dppx|dpi|dpcm)' : kind === 'cross-fade' ? '%' : null;
+    const ok = end >= 0 && new RegExp(`^(?:[\\s,]|${unit ? num + unit + '(?![\\w%-])' : '(?!)'})*$`, 'i').test(rest);
+    if (!ok) {
       out = out.slice(0, m.index) + 'none' + (end < 0 ? '' : out.slice(end + 1));
       FN.lastIndex = m.index + 4;
     }
