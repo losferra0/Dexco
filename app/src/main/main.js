@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell, globalShortcut } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, globalShortcut, dialog } = require('electron');
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -157,13 +157,13 @@ function withOwnStats(list) {
 // Built-in libraries first, then the games of running integrations: on equal ids the built-in one wins.
 // Only built-in games get Steam artwork; an integration's art comes from the integration alone.
 let scanned = null; // last result of libraries.scanAll()
-let filled = null; // `scanned` with artwork filled in
+let filled = null; // `scanned` + manual games, with artwork filled in
 async function rebuildOnce() {
   if (!filled) {
     const art = readJson('artwork.json', {});
-    const list = scanned || [];
-    filled = await artwork.fill(list, art);
-    if (scanned !== list) filled = null; // a newer scan came in meanwhile: the next rebuild fills it
+    const base = scanned, own = manual;
+    filled = await artwork.fill([...(base || []), ...own.map(manualGame)], art);
+    if (scanned !== base || manual !== own) filled = null; // changed meanwhile: the next rebuild fills it
     writeJson('artwork.json', art);
   }
   const byId = new Map();
@@ -194,6 +194,33 @@ let rebuildTimer = null;
 function integrationGamesChanged() {
   clearTimeout(rebuildTimer);
   rebuildTimer = setTimeout(() => { (scanned ? rebuild() : refresh()).catch((e) => console.error('[int] games', e)); }, 300);
+}
+
+// Games added by hand (Settings > Libreria): manual.json = [{ id, title, exe }].
+let manual = [];
+let pickedExe = null; // last exe chosen in the file dialog: the only one manual:add accepts
+const manualGame = (m) => ({
+  id: m.id, source: 'manual', title: m.title, installed: true, installDir: path.dirname(m.exe),
+  launch: { type: 'exe', target: m.exe },
+});
+function setManual(list) {
+  manual = list;
+  writeJson('manual.json', manual);
+  filled = null;
+  return scanned ? rebuild() : refresh();
+}
+async function manualPick() {
+  const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: t('Programmi'), extensions: ['exe'] }] });
+  pickedExe = r.canceled ? null : r.filePaths[0];
+  return pickedExe && { exe: pickedExe, title: path.basename(pickedExe, path.extname(pickedExe)) };
+}
+function manualAdd(title) {
+  const exe = pickedExe;
+  title = String(title || '').trim().slice(0, 200);
+  if (!exe || !title) return false;
+  pickedExe = null;
+  const id = 'manual:' + crypto.createHash('sha1').update(exe.toLowerCase()).digest('hex').slice(0, 12);
+  return setManual([...manual.filter((m) => m.id !== id), { id, title, exe }]).then(() => true);
 }
 
 function applyAutostart() {
@@ -584,6 +611,9 @@ function setupIpc() {
   ipcMain.handle('win:minimize', () => win?.minimize());
   ipcMain.handle('win:maximize', () => { if (!win) return; if (win.isFullScreen()) win.setFullScreen(false); else if (win.isMaximized()) win.unmaximize(); else win.maximize(); });
   ipcMain.handle('win:close', () => win?.close());
+  ipcMain.handle('manual:pick', () => manualPick());
+  ipcMain.handle('manual:add', (_e, title) => manualAdd(title));
+  ipcMain.handle('manual:remove', (_e, id) => setManual(manual.filter((m) => m.id !== String(id))).then(() => true));
   ipcMain.handle('games:details', (_e, id) => libraries.details(String(id)));
   ipcMain.handle('image:palette', (_e, url) => palette(String(url || '')));
   ipcMain.handle('settings:get', () => settings);
@@ -642,6 +672,15 @@ async function smoke() {
   const list = await refresh();
   if (process.env.DEXCO_SHOTS) await shots(process.env.DEXCO_SHOTS, list);
   console.log(`[smoke] ok: ${list.length} giochi, sorgenti: ${[...new Set(list.map((g) => g.source))].join(', ') || 'nessuna'}`);
+  // Manual game: added from the picked exe, listed in Settings > Libreria, then removed (nothing written in smoke).
+  pickedExe = process.execPath;
+  await manualAdd('  Gioco di prova  ');
+  const mg = games.find((x) => x.source === 'manual');
+  await win.webContents.executeJavaScript("st.stack.push('settings'); sset.cat = settingCats().findIndex((c) => c.id === 'library')");
+  const row = await win.webContents.executeJavaScript("settingCats().find((c) => c.id === 'library').rows().some((r) => r.label === 'Gioco di prova')");
+  await setManual([]);
+  await win.webContents.executeJavaScript("st.stack.pop()");
+  console.log(`[smoke] gioco manuale: ${mg?.title}|${mg?.launch.type}|riga=${row}|rimosso=${!games.some((x) => x.source === 'manual')}|senza scelta=${manualAdd('x')}`);
   // Overlay window loads and opens with a game (no game needs to run).
   const g = list[0];
   if (g) {
@@ -837,6 +876,7 @@ if (!app.requestSingleInstanceLock()) {
     notifyStyle();
     ownStats = readJson('stats.json', {});
     games = readJson('games.json', []);
+    manual = [].concat(readJson('manual.json', [])).filter((m) => m?.id && m.title && m.exe);
     setupIpc();
     panels.init({ smoke: SMOKE, onChange: broadcastPanels });
     integrations.init({
@@ -847,7 +887,7 @@ if (!app.requestSingleInstanceLock()) {
       onGamesChanged: integrationGamesChanged,
       onPanelsChanged: syncPanels,
       onChange: () => { syncPanels(); integrationsChanged(); }, // started, stopped or failed
-      reserved: libraries.sources,
+      reserved: [...libraries.sources, 'manual'],
       // Never readable or launchable by an integration, whatever it declares: Dexco's own data.
       denyRoots: [app.getPath('userData'), path.dirname(communityDir('integrations'))],
       smoke: SMOKE,

@@ -227,7 +227,7 @@ async function theme(g) {
 
 // ---------- library: every game in a grid ----------
 // Filter chips: all, installed (when some owned games are not), favorites, then one per store present.
-const STORES = { steam: 'Steam', epic: 'Epic', xbox: 'Xbox', ea: 'EA', ubisoft: 'Ubisoft' };
+const STORES = { steam: 'Steam', epic: 'Epic', xbox: 'Xbox', ea: 'EA', ubisoft: 'Ubisoft', manual: t('Aggiunti') };
 function filters() {
   const f = [['all', t('Tutti')]];
   if (libPool().some((g) => !g.installed)) f.push(['installed', t('Installati')]);
@@ -488,13 +488,13 @@ function playLabel() {
 }
 
 // Yes/no dialog (keyboard, mouse, controller). Resolves true for the second button; with fields
-// ([{ label, secret }]) it resolves their values instead (false when cancelled).
+// ([{ label, secret, value }]) it resolves their values instead (false when cancelled).
 function ask(title, text, yes, fields) {
   $('ask-title').textContent = title;
   $('ask-text').textContent = text;
   $('ask-fields').replaceChildren(...(fields || []).map((f) => {
     const l = el('label', null, f.label), i = document.createElement('input');
-    i.type = f.secret ? 'password' : 'text'; i.spellcheck = false; i.autocomplete = 'off';
+    i.type = f.secret ? 'password' : 'text'; i.spellcheck = false; i.autocomplete = 'off'; i.value = f.value || '';
     l.append(i); return l;
   }));
   $('ask-yes').textContent = yes;
@@ -653,7 +653,7 @@ function settingCats() {
   const toggle = (label, desc, key) => ({ type: 'toggle', label, desc, on: !!s[key], set: (v) => save({ [key]: v }) });
   const choice = (label, desc, key, options) => ({ type: 'choice', label, desc, value: s[key], options, set: (v) => save({ [key]: v }) });
   const local = (key, def) => localStorage.getItem(key) ?? def;
-  const stores = Object.entries(STORES).filter(([k]) => st.games.some((g) => g.source === k));
+  const stores = Object.entries(STORES).filter(([k]) => k !== 'manual' && st.games.some((g) => g.source === k));
   return [
     { id: 'general', label: t('Generale'), rows: () => [
       { type: 'choice', label: t('Lingua'), desc: t('Lingua dell’interfaccia.'), value: LANG, options: LANGS,
@@ -683,6 +683,9 @@ function settingCats() {
       toggle(t('Giochi non installati nella home'), t('In Libreria ci sono sempre (filtro Installati). Per ora solo Steam.'), 'showAll'),
       ...stores.map(([k, v]) => ({ type: 'toggle', label: t('Giochi {store}', { store: v }), desc: t('Mostra i giochi di {store} nel launcher.', { store: v }), on: !(s.hiddenStores || []).includes(k),
         set: (on) => save({ hiddenStores: on ? (s.hiddenStores || []).filter((x) => x !== k) : [...(s.hiddenStores || []), k] }) })),
+      { type: 'action', label: t('Aggiungi un gioco'), desc: t('Scegli il file .exe di un gioco che Dexco non trova da solo.'), btn: t('Aggiungi'), run: addManualGame },
+      ...st.games.filter((g) => g.source === 'manual').map((g) => ({ type: 'action', label: g.title, desc: g.launch.target, btn: t('Rimuovi'), danger: true,
+        run: async () => { await L.manualRemove(g.id); toast(t('{game} rimosso dalla libreria.', { game: g.title })); drawSettings(); } })),
     ] },
     { id: 'ingame', label: t('In gioco'), rows: () => [
       { type: 'info', label: t('Menu in gioco'), desc: t('Apre l’overlay sopra al gioco.'), value: t('Alt+Maiusc+G · tasto Xbox') },
@@ -736,6 +739,15 @@ function settingCats() {
       { type: 'action', label: t('Cartella dei dati'), desc: appInfo.dataDir, btn: t('Apri'), run: () => L.openDataFolder() },
     ] },
   ];
+}
+// Settings › Libreria: pick an exe, then confirm or change its name.
+async function addManualGame() {
+  const p = await L.manualPick();
+  if (!p) return;
+  const r = await ask(t('Aggiungi un gioco'), p.exe, t('Aggiungi'), [{ label: t('Nome'), value: p.title }]);
+  if (!r) return;
+  if (await L.manualAdd(r[0])) { toast(t('{game} aggiunto alla libreria.', { game: r[0].trim() })); drawSettings(); }
+  else toast(t('Scrivi un nome per il gioco.'));
 }
 // Settings › Community: folders, themes, integrations (with consent), the local endpoint, the guide.
 // The lists come from main (loadCommunity); themes are the ones the Aspetto category uses too.

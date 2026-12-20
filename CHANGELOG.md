@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Add a game by hand**: Settings › Library › Add a game, choose its .exe and its name. It gets Steam artwork when the name matches, is tracked like the other games and can be removed from the same page.
+
 ## 0.2.1 – 2026-12-12
 
 - Setup: when Dexco is already installed, the installer asks whether to **repair** it (install again, keeping games, settings and themes) or to **uninstall** it.
