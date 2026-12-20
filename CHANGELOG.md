@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 – 2026-12-20
 
 - **Add a game by hand**: Settings › Library › Add a game, choose its .exe and its name. It gets Steam artwork when the name matches, is tracked like the other games and can be removed from the same page.
 - **Discord removed** for now: the Discord page, its button, the overlay item, its notifications and its settings are gone. It will come back reworked in a later version.
