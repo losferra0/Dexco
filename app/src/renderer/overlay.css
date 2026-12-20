@@ -29,7 +29,7 @@ body.on #panel { opacity: 1; transform: none; }
 #o-session { margin: .8rem 1.8rem 1.4rem; color: var(--dim); font-size: .95rem; }
 #o-session b { color: var(--fg); font-weight: 600; }
 
-#menu { display: flex; flex-direction: column; gap: .25rem; padding: 0 .9rem; min-height: 0; flex-shrink: .001; overflow-y: auto; scrollbar-width: none; } /* many items (Discord, panels): scroll instead of running into the clock */
+#menu { display: flex; flex-direction: column; gap: .25rem; padding: 0 .9rem; min-height: 0; flex-shrink: .001; overflow-y: auto; scrollbar-width: none; } /* many items (panels): scroll instead of running into the clock */
 .item {
   display: flex; align-items: center; gap: 1rem; width: 100%; padding: .9rem 1rem; border: 0; border-radius: 10px;
   background: none; font-size: 1.2rem; font-weight: 500; text-align: left; cursor: pointer; outline: none;
@@ -108,12 +108,10 @@ body.on #panel { opacity: 1; transform: none; }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition-duration: .01ms !important; } }
 
-/* Discord card: wider, the web client (a native view placed by main) fills #dc-frame */
-#dc.side { width: min(64rem, calc(100vw - var(--w) - 2 * var(--m) - 1.2rem)); padding-bottom: 1.4rem; }
-#dc-frame { flex: 1; min-height: 0; border-radius: 16px; background: #1a1b1e; display: grid; place-items: center; text-align: center; }
+/* Unread badge of a panel's menu item */
 .dc-n { margin-left: auto; min-width: 1.4rem; padding: 0 .45rem; border-radius: 99px; background: #f23f43; color: #fff; font-size: .8rem; font-weight: 700; text-align: center; }
 .dc-n[hidden] { display: none; }
-/* Integration panels: same card as Discord, the integration's page fills #pn-frame */
+/* Integration panels: a wide card, the integration's page (a native view placed by main) fills #pn-frame */
 #pn.side { width: min(64rem, calc(100vw - var(--w) - 2 * var(--m) - 1.2rem)); padding-bottom: 1.4rem; }
 #pn-frame { flex: 1; min-height: 0; border-radius: 16px; background: #16171b; display: grid; place-items: center; text-align: center; }
 .item .pn-ico { display: inline-grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--accent) 35%, transparent); font-size: .8rem; font-weight: 700; font-style: normal; text-transform: uppercase; }

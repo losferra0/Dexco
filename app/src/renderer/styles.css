@@ -30,7 +30,6 @@ body {
 .page[hidden] { display: none; }
 #library { z-index: 5; }
 #detail { z-index: 6; }
-#discord { z-index: 7; }
 .back {
   position: absolute; top: 1.2rem; left: var(--pad); z-index: 3; display: inline-flex; align-items: center; border: 0; border-radius: 99px; padding: .45rem 1.1rem .45rem .8rem; line-height: 1;
   background: color-mix(in srgb, var(--bg) 60%, transparent); backdrop-filter: blur(10px); font-size: 1rem; cursor: pointer; transition: background .2s;
@@ -300,26 +299,9 @@ body.saving #home, body.saving .page, body.saving #winctl { opacity: 0; translat
 #saver-title { position: absolute; left: var(--pad); bottom: 3rem; z-index: 1; max-width: 32vw; font-size: 2.6rem; font-weight: 650; text-shadow: 0 2px 18px rgba(0,0,0,.6); }
 #saver-title img { display: block; max-width: 100%; max-height: 9rem; filter: drop-shadow(0 4px 18px rgba(0,0,0,.6)); }
 
-/* Discord: round button in the home header (unread badge), and its page hosting the web client */
-#dc-btn { position: relative; display: grid; place-items: center; width: 2.6rem; height: 2.6rem; border-radius: 50%; border: 0; cursor: pointer; color: #fff;
-  background: #5865f2; box-shadow: 0 .4rem 1.2rem rgba(88,101,242,.35); outline: 2px solid transparent; outline-offset: 3px; transition: transform .2s var(--ease), box-shadow .2s, outline-color .2s; }
-#dc-btn:hover, #dc-btn.focus { transform: scale(1.08); box-shadow: 0 .5rem 1.6rem rgba(88,101,242,.55); }
-#dc-btn.focus { outline-color: var(--fg); }
-#dc-btn .dc-logo { width: 1.45rem; height: 1.45rem; }
-#dc-btn kbd { position: absolute; bottom: -.9rem; left: 50%; transform: translateX(-50%); font-size: .6rem; }
-#dc-badge { position: absolute; top: -.25rem; right: -.25rem; min-width: 1.15rem; height: 1.15rem; padding: 0 .3rem; border-radius: 99px; background: #f23f43; color: #fff;
-  font-size: .7rem; font-weight: 700; line-height: 1.15rem; text-align: center; box-shadow: 0 0 0 2px var(--bg); animation: pop .3s var(--ease); }
-#dc-badge[hidden] { display: none; }
-kbd.g-view::before { content: var(--gv); }
+/* Panel page title (integration initial + name) */
 .dc-title { display: flex; align-items: center; gap: .6rem; margin: 0; font-size: 1.4rem; font-weight: 600; }
-.dc-title .dc-logo { width: 1.6rem; height: 1.6rem; color: #7289ff; }
-#discord { background: radial-gradient(ellipse 70% 60% at 15% 0%, rgba(88,101,242,.22), transparent), #0f1016; }
-#dc-frame { flex: 1; min-height: 0; margin: .4rem var(--pad) 1.6rem; border-radius: 18px; background: #1a1b1e; display: grid; place-items: center;
-  box-shadow: 0 1.5rem 4rem rgba(0,0,0,.5), inset 0 0 0 1px rgba(255,255,255,.06); }
-#dc-wait { color: var(--dim); text-align: center; line-height: 1.6; }
-#dc-wait small { opacity: .8; }
-
-/* Integration panels: one round button each in the home header (initial + unread badge), and a page like Discord's */
+/* Integration panels: one round button each in the home header (initial + unread badge), and a page hosting the integration's web page */
 #pn-btns { display: flex; gap: .8rem; }
 #pn-btns:empty { display: none; }
 .pn-btn { position: relative; display: grid; place-items: center; width: 2.6rem; height: 2.6rem; padding: 0; border-radius: 50%; border: 0; cursor: pointer;

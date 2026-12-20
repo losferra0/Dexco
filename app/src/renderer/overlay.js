@@ -32,8 +32,8 @@ function hideSide(e, down) {
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 function showSide(e) { e.getAnimations().forEach((a) => a.cancel()); delete e.dataset.leaving; e.hidden = false; }
 function resetSides() {
-  L.discordHide?.(); L.panelHide?.(); o.panel = null;
-  for (const e of [$('ach'), $('media'), $('dc'), $('pn')]) { e.getAnimations().forEach((a) => a.cancel()); delete e.dataset.leaving; e.hidden = true; }
+  L.panelHide?.(); o.panel = null;
+  for (const e of [$('ach'), $('media'), $('pn')]) { e.getAnimations().forEach((a) => a.cancel()); delete e.dataset.leaving; e.hidden = true; }
 }
 
 function open(info) {
@@ -74,8 +74,8 @@ function close() {
   o.closing = true;
   sfx('back');
   body.classList.remove('on');
-  L.discordHide?.(); L.panelHide?.(); // native views: gone at once, their cards dematerialize
-  hideSide($('ach'), true); hideSide($('media'), true); hideSide($('dc'), true); hideSide($('pn'), true); $('confirm').hidden = true;
+  L.panelHide?.(); // native view: gone at once, their cards dematerialize
+  hideSide($('ach'), true); hideSide($('media'), true); hideSide($('pn'), true); $('confirm').hidden = true;
   $('viewer').hidden = true; $('viewer').replaceChildren(); // stops a playing clip
   setTimeout(() => L.overlayHidden(), 380); // after the slide-out
 }
@@ -93,45 +93,28 @@ function choose(act, id) {
   if (act === 'resume') return L.resumeGame(); // also brings the game back when the launcher is in front
   if (act === 'library') { sfx('ok'); return L.toLibrary(); }
   // One side card at a time (with the mouse another menu item can be clicked while one is open).
-  const SIDE = { ach: 'ach', media: 'media', discord: 'dc', panel: 'pn' };
+  const SIDE = { ach: 'ach', media: 'media', panel: 'pn' };
   if (SIDE[act]) {
     if (o.view === act && (act !== 'panel' || o.panel === id)) return; // already open
     for (const [k, side] of Object.entries(SIDE)) {
       if ($(side).hidden || (k === act && k !== 'panel')) continue;
-      if (k === 'discord') L.discordHide?.();
       if (k === 'panel') { L.panelHide?.(); o.panel = null; }
       if (k !== act) hideSide($(side));
       $('viewer').hidden = true; $('viewer').replaceChildren();
     }
-    return act === 'ach' ? showAch() : act === 'media' ? showMedia() : act === 'panel' ? showPanel(id) : showDiscord();
+    return act === 'ach' ? showAch() : act === 'media' ? showMedia() : showPanel(id);
   }
   if (act === 'volume') return;
   if (act === 'close') { sfx('ok'); o.view = 'confirm'; $('c-title').textContent = `Chiudere ${o.info.title}?`; $('confirm').hidden = false; focusBtn(0, true); }
 }
 
-// Discord: the card slides out, then main lays the web client over its frame (and gives it the keys).
-function showDiscord() {
-  sfx('ok');
-  o.view = 'discord';
-  showSide($('dc'));
-  setTimeout(() => {
-    if (o.view !== 'discord' || o.closing) return;
-    const r = $('dc-frame').getBoundingClientRect();
-    L.discordShow?.({ x: r.left, y: r.top, width: r.width, height: r.height });
-  }, 430);
-}
-function closeDiscord() { sfx('back'); L.discordHide?.(); hideSide($('dc')); o.view = 'menu'; focusItem(o.i, true); }
-function discordBadge(s) { const n = s?.unread || 0; $('o-dc').hidden = !n; $('o-dc').textContent = n > 9 ? '9+' : String(n); }
-L.onDiscord?.((type, data) => { if (type === 'status') discordBadge(data); });
-L.discordStatus?.().then(discordBadge, () => {});
-
-// Integration panels: one menu item each (after Discord), with its unread badge; the page opens in a card
-// the same way as Discord.
+// Integration panels: one menu item each (after Media), with its unread badge; the page opens in a card
+// where main lays the integration's page over its frame.
 function panelItems(list) {
   o.panels = Array.isArray(list) ? list : [];
   const cur = focused(), curId = cur?.dataset.act === 'panel' ? cur.dataset.id : null; // kept across the rebuild
   for (const b of $('menu').querySelectorAll('[data-act="panel"]')) b.remove();
-  const after = $('menu').querySelector('[data-act="discord"]');
+  const after = $('menu').querySelector('[data-act="media"]');
   after.after(...o.panels.map((p) => {
     const b = el('button', 'item');
     b.dataset.act = 'panel'; b.dataset.id = p.id;
@@ -301,8 +284,6 @@ function act(a) {
     else if (a === 'up' || a === 'down') focusMedia(o.m + (a === 'up' ? -2 : 2));
     else if (a === 'ok') { const x = list[o.m]; if (x?.classList.contains('mbtn')) capture(x.dataset.cap); else if (x) view(x); }
     else if (a === 'back') closeMedia();
-  } else if (o.view === 'discord') {
-    if (a === 'back' || a === 'left') closeDiscord(); // pad only: the keyboard is Discord's
   } else if (o.view === 'panel') {
     if (a === 'back' || a === 'left') closePanel(); // pad only: the keyboard is the page's
   } else if (o.view === 'ach') {
@@ -312,7 +293,7 @@ function act(a) {
     const cur = focused()?.dataset.act;
     if (a === 'up' || a === 'down') focusItem(o.i + (a === 'up' ? -1 : 1));
     else if ((a === 'left' || a === 'right') && cur === 'volume') changeVol(a === 'left' ? -10 : 10);
-    else if (a === 'ok' || (a === 'right' && (cur === 'ach' || cur === 'media' || cur === 'discord' || cur === 'panel'))) choose(cur, focused()?.dataset.id);
+    else if (a === 'ok' || (a === 'right' && (cur === 'ach' || cur === 'media' || cur === 'panel'))) choose(cur, focused()?.dataset.id);
     else if (a === 'back') L.overlayHide();
   }
 }

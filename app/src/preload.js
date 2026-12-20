@@ -19,15 +19,7 @@ contextBridge.exposeInMainWorld('launcher', {
   updateInstall: () => ipcRenderer.invoke('update:install'),
   onUpdate: (cb) => { for (const ch of ['available', 'none', 'progress', 'error']) ipcRenderer.on('update:' + ch, (_e, d) => cb(ch, d)); },
   onIntro: (cb) => ipcRenderer.on('intro:play', () => cb()),
-  discordStatus: () => ipcRenderer.invoke('discord:status'),
-  discordShow: (rect) => ipcRenderer.invoke('discord:show', rect),
-  discordBounds: (rect) => ipcRenderer.invoke('discord:bounds', rect),
-  discordHide: () => ipcRenderer.invoke('discord:hide'),
-  discordLogout: () => ipcRenderer.invoke('discord:logout'),
-  discordRpcSetup: (c) => ipcRenderer.invoke('discord:rpcSetup', c),
-  discordRpcReset: () => ipcRenderer.invoke('discord:rpcReset'),
-  discordDevPortal: () => ipcRenderer.invoke('discord:devPortal'),
-  onDiscord: (cb) => { ipcRenderer.on('discord:status', (_e, s) => cb('status', s)); ipcRenderer.on('discord:back', () => cb('back')); },
+  onPadBack: (cb) => ipcRenderer.on('pad:back', () => cb()), // B on the pad while a panel page has the focus
   onGameState: (cb) => {
     const listener = (_e, s) => cb(s);
     ipcRenderer.on('game:state', listener);
@@ -68,7 +60,6 @@ contextBridge.exposeInMainWorld('launcher', {
   appInfo: () => ipcRenderer.invoke('app:info'), // { version, electron, themes, dataDir }
   previewOverlay: (id) => ipcRenderer.invoke('preview:overlay', id),
   previewNotify: (id, delay) => ipcRenderer.invoke('preview:notify', id, delay),
-  previewDiscord: () => ipcRenderer.invoke('preview:discord'),
   openDataFolder: () => ipcRenderer.invoke('app:openData'),
   manualPick: () => ipcRenderer.invoke('manual:pick'), // file dialog: { exe, title } or null
   manualAdd: (title) => ipcRenderer.invoke('manual:add', title), // adds the exe just picked

@@ -31,7 +31,7 @@ press the Xbox button, and get an in-game menu, as you would on a real console.
 
 ### In-game overlay
 Press the **Xbox button** (or Alt+Shift+G) while playing:
-- Resume, change the game's volume, browse achievements, save a Medal clip or screenshot, open Discord, go back to the library, or close the game.
+- Resume, change the game's volume, browse achievements, save a Medal clip or screenshot, go back to the library, or close the game.
 - **Back to the library pauses the game** (the story doesn't move on) and mutes it, as on a console. This is skipped for games with anti-cheat.
 - **Close game** asks the game to quit first, so it can save, and forces it only if it doesn't respond.
 
@@ -40,14 +40,8 @@ Press the **Xbox button** (or Alt+Shift+G) while playing:
 ### Notifications over your game
 - **Achievement unlocked** pop-ups in the game's colors (Steam and Epic).
 - **Break reminders** after a set play time.
-- **Discord messages**: who wrote, where, and what they said.
 
 ![Notifications](screenshots/notifications.png)
-
-### Discord
-- Discord opens inside Dexco from the round button on the home screen or from the in-game overlay.
-- An unread badge shows on that button and in the overlay.
-- For detailed message notifications, see Settings › Accounts › Detailed notifications.
 
 ### Moonlight / Sunshine
 Add Dexco as an app in Sunshine and launch it from Moonlight on your TV, phone or tablet. The start-up
@@ -101,8 +95,8 @@ It connects to these services, and sends them only what each one needs:
 
 - **Steam** (store.steampowered.com, api.steampowered.com, Steam's image servers): game names and IDs, to find covers, logos and artwork.
 - **GitHub** (github.com): checks for a new version of Dexco when it starts.
-- **Epic Games** and **Discord**: only if you sign in to them in Settings › Accounts. You sign in on their own pages,
-  and their tokens are stored encrypted on your PC (Windows DPAPI). Sign out in the same place.
+- **Epic Games**: only if you sign in in Settings › Accounts. You sign in on Epic's own page,
+  and the token is stored encrypted on your PC (Windows DPAPI). Sign out in the same place.
 - **Medal**: talks to the Medal app on your own PC (localhost), if you have it installed.
 
 Themes and integrations add no connections of Dexco's own. An integration you turn on can contact only the domains

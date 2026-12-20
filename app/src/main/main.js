@@ -7,8 +7,6 @@ const { palette } = require('./palette');
 const artwork = require('./artwork');
 const { detector, killGame, setMuted, focusGame, isForeground, hasWindow, getVolume, setVolume, pressKey, freezeGame, hasAntiCheat } = require('./running');
 const notify = require('./notify');
-const discord = require('./discord');
-const discordRpc = require('./discordRpc');
 const stream = require('./stream');
 const updater = require('./updater');
 const { t, setLang } = require('../renderer/i18n.js');
@@ -29,7 +27,7 @@ const COMMUNITY_GUIDE = 'https://github.com/losferra0/Dexco/blob/main/docs/commu
 const LOCAL_API_PORT = 47801; // localApi.js default
 
 const SMOKE = process.argv.includes('--smoke');
-// Data folder kept from before the rename to Dexco (games cache, settings, Epic/Discord logins).
+// Data folder kept from before the rename to Dexco (games cache, settings, Epic login).
 if (!process.argv.some((x) => x.startsWith('--user-data-dir'))) app.setPath('userData', path.join(app.getPath('appData'), 'gamelauncher'));
 const DEFAULT_SETTINGS = {
   lang: 'en', autostart: true, fullscreen: false, refreshMinutes: 10,
@@ -39,7 +37,7 @@ const DEFAULT_SETTINGS = {
   // library
   homeCount: 5, sort: 'az', showAll: false, hiddenStores: [], favorites: [],
   // in game
-  notifyAch: true, remind: true, remindFirst: 120, remindEvery: 60, muteAway: true, freezeAway: true, discordNotify: true, discordLinked: false,
+  notifyAch: true, remind: true, remindFirst: 120, remindEvery: 60, muteAway: true, freezeAway: true,
   medalClipKey: 'F8', medalShotKey: '',
   // more
   // community: opt-in local notification endpoint (127.0.0.1) and its bearer token (made on first enable)
@@ -114,7 +112,7 @@ function syncLocalApi() {
       }
       localApiServer = await localApi.start({
         token: settings.localApiToken,
-        // `source` is chosen by the caller: show it next to the fixed label so it can't pass for Dexco or Discord.
+        // `source` is chosen by the caller: show it next to the fixed label so it can't pass for Dexco.
         onNotify: ({ title, text, source }) => notify.push({ kind: 'integration', title, text, where: source ? `${source} · ${t('Notifica locale')}` : t('Notifica locale') }),
       });
     } catch (e) { localApiError = e.message; console.error('[localApi] cannot start:', e.message); }
@@ -491,37 +489,6 @@ async function previewNotify(id, delay = 0) {
   notify.push({ kind: 'ach', label: t('Obiettivo sbloccato'), title: ach?.name || t('Obiettivo di prova'), text: ach?.description || t('Così appare un obiettivo sbloccato mentre giochi.'), icon: ach?.icon, art, palette: await gameColors(art) });
 }
 
-// Discord: unread messages become our pop-ups (not while Discord is on screen); the launcher and the
-// overlay get the status for their buttons' badges.
-function setupDiscord() {
-  const broadcast = () => { const s = { ...discord.status(), rpc: discordRpc.status() }; for (const w of ownWindows()) w.webContents.send('discord:status', s); };
-  discord.init({
-    onUnread: (n, before) => {
-      broadcast();
-      // With the detailed notifications on (RPC), those replace these count-only ones.
-      if (n > before && !discordSeen() && settings.discordNotify !== false && discordRpc.status().state !== 'on') {
-        notify.push({ kind: 'discord', title: n === 1 ? t('1 messaggio non letto') : t('{n} messaggi non letti', { n }), text: t('Aprilo dal pulsante Discord nella home o dall’overlay.'), where: t('Non letti'), logo: true });
-      }
-    },
-    onLinked: (on) => {
-      console.log(`[discord] ${on ? 'collegato' : 'non collegato'}`);
-      if (!!settings.discordLinked !== on) { settings = { ...settings, discordLinked: on }; writeJson('settings.json', settings); }
-      broadcast();
-    },
-  });
-  if (settings.discordLinked) discord.start(); // background: unread count without opening it
-  // Detailed notifications: author, channel and text, from the Discord desktop app (see discordRpc.js).
-  discordRpc.init({
-    onState: broadcast,
-    onNotify: (d) => {
-      if (discordSeen() || settings.discordNotify === false) return;
-      // title is "Name (#channel, Server)" for server messages, just the name for DMs
-      const m = (d.title || '').match(/^(.*?) \((.+)\)$/);
-      const where = m ? m[2].split(', ').reverse().join(' · ') : t('Messaggio diretto');
-      notify.push({ kind: 'discord', title: (m ? m[1] : d.title) || t('Nuovo messaggio'), text: (d.body || '').slice(0, 200), icon: d.icon_url || undefined, where });
-    },
-  });
-}
 // Integration panels: main keeps the views in step with the running integrations; Dexco's own windows
 // (launcher, overlay) get the list for their buttons and badges. Integration pages never get it.
 const ownWindows = () => BrowserWindow.getAllWindows().filter((w) => !integrations.isIntegration(w.webContents));
@@ -538,7 +505,6 @@ const integrationsList = () => integrations.list().map((i) => ({
   // Consent always lists everything it asks for (a diff could hide what new files mean with launch: exe).
   enabled: i.enabled, state: i.state, requested: i.ok ? i.requested : null, permissions: i.ok ? describePermissions(i.requested) : [],
 }));
-const discordSeen = () => BrowserWindow.getAllWindows().some((w) => discord.isShownIn(w) && w.isVisible() && w.isFocused());
 
 function createWindow() {
   const fullscreen = process.argv.includes('--fullscreen') || !!settings.fullscreen;
@@ -597,7 +563,6 @@ function setupIpc() {
   ipcMain.handle('medal:clips', (_e, id) => { const g = games.find((x) => x.id === id); return g ? medal.media(g.title, 400).filter((m) => m.type === 'clip') : []; });
   ipcMain.handle('medal:list', () => { const g = session?.game || previewGame; return g ? medal.media(g.title) : []; });
   ipcMain.handle('preview:overlay', (_e, id) => previewOverlay(String(id || '')));
-  ipcMain.handle('preview:discord', () => notify.push({ kind: 'discord', title: 'Marco', where: t('Amici del giovedì · #generale'), text: t('Stasera alle 21 si gioca? Porto io le pizze 🍕') }));
   ipcMain.handle('preview:notify', (_e, id, delay) => previewNotify(String(id || ''), Math.min(60000, Number(delay) || 0)));
   // Clip / screenshot: hide the overlay first so it is not in the picture, then press Medal's hotkey.
   ipcMain.handle('medal:capture', async (_e, kind) => {
@@ -617,19 +582,11 @@ function setupIpc() {
   ipcMain.handle('games:details', (_e, id) => libraries.details(String(id)));
   ipcMain.handle('image:palette', (_e, url) => palette(String(url || '')));
   ipcMain.handle('settings:get', () => settings);
-  // Discord: shown in the window that asks (launcher page or overlay card), at the given bounds.
+  // Panels: shown in the window that asks (launcher page or overlay card), at the given bounds.
   const sender = (e) => BrowserWindow.fromWebContents(e.sender);
   ipcMain.handle('update:check', () => updater.check());
   ipcMain.handle('update:install', () => updater.install());
   ipcMain.handle('intro:mode', () => (!SMOKE && stream.launchedByStream() ? 'wait' : 'now'));
-  ipcMain.handle('discord:status', () => ({ ...discord.status(), rpc: discordRpc.status() }));
-  ipcMain.handle('discord:rpcSetup', (_e, c) => { try { discordRpc.setup(c); return null; } catch (err) { return err.message; } });
-  ipcMain.handle('discord:rpcReset', () => discordRpc.reset());
-  ipcMain.handle('discord:devPortal', () => shell.openExternal('https://discord.com/developers/applications'));
-  ipcMain.handle('discord:show', (e, b) => { const w = sender(e); if (w) discord.show(w, b); });
-  ipcMain.handle('discord:bounds', (_e, b) => discord.setBounds(b));
-  ipcMain.handle('discord:hide', (e) => discord.hide(sender(e)));
-  ipcMain.handle('discord:logout', () => discord.logout());
   ipcMain.handle('themes:list', () => listThemes());
   // Community: integrations, their panels, folders, the local endpoint.
   ipcMain.handle('integrations:list', () => integrationsList());
@@ -695,17 +652,11 @@ async function smoke() {
     const nw = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('notify.html'));
     console.log(`[smoke] notify: ${await nw?.webContents.executeJavaScript("document.querySelectorAll('.note').length + ' ' + document.querySelector('.note b')?.textContent")}`);
     session = null;
-    // Discord page in the launcher: the native view lands on the page's frame.
-    setupDiscord();
-    await win.webContents.executeJavaScript('openDiscord()');
-    await wait(1500);
-    const frame = await win.webContents.executeJavaScript("JSON.stringify(dcRect())");
-    // Dialog with text fields (Discord RPC setup): Enter in a field confirms with the typed values.
+    // Dialog with text fields: Enter in a field confirms with the typed values.
     const dlg = await win.webContents.executeJavaScript(`(async () => { const p = ask('t', 'x', 'ok', [{ label: 'a' }, { label: 'b', secret: true }]);
       const i = document.querySelectorAll('#ask-fields input'); i[0].value = '123'; i[1].value = 'sec';
       i[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return JSON.stringify(await p) + ' ' + i[1].type; })()`);
     console.log(`[smoke] dialogo campi: ${dlg}`);
-    console.log(`[smoke] discord: mostrato=${discord.isShownIn(win)} frame=${frame} view=${JSON.stringify(win.contentView.children.at(-1)?.getBounds())}`);
   }
   await smokeCommunity();
   await smokeIntegrations();
@@ -795,7 +746,6 @@ async function smokeIntegrations() {
 async function smokePanel() {
   const js = (code) => win.webContents.executeJavaScript(code);
   const badge = panels.status().find((p) => p.id === 'panel-demo')?.badge;
-  await js("topView() === 'discord' ? back() : null");
   const btn = await js("[...document.querySelectorAll('.pn-btn')].map((b) => b.title + '=' + b.querySelector('.pn-badge').textContent).join(', ')");
   await js("openPanel('panel-demo')");
   await wait(1500);
@@ -851,7 +801,6 @@ async function shots(dir, list) {
   if (ow) await snap(ow, 'overlay.png');
   overlay.hide(); session = null; await wait(500);
   await notify.push({ kind: 'ach', label: t('Obiettivo sbloccato'), title: 'Master Angler', text: 'Catch every fish in the lake.', palette: await gameColors(g.images?.hero), art: g.images?.hero });
-  await notify.push({ kind: 'discord', title: 'Marco', where: t('Amici del giovedì · #generale'), text: t('Stasera alle 21 si gioca? Porto io le pizze 🍕') });
   await wait(1200);
   const nw = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('notify.html'));
   if (nw) { await nw.webContents.executeJavaScript("for (const n of queue.splice(0)) document.getElementById('stack').append(card(n))"); await wait(900); await snap(nw, 'notifications.png'); }
@@ -899,15 +848,14 @@ if (!app.requestSingleInstanceLock()) {
     if (SMOKE) return smoke();
     console.log(`[app] avvio versione ${app.getVersion()}`);
     if (!globalShortcut.register(OVERLAY_KEY, toggleOverlay)) console.error('shortcut taken', OVERLAY_KEY);
-    // Pad input to the overlay while it is open; on the launcher's Discord or panel page (the web page has
+    // Pad input to the overlay while it is open; on the launcher's panel page (the web page has
     // the focus, so the launcher doesn't see the pad) B goes back.
     gamepad.start({
       onToggle: toggleOverlay,
       onNav: (a) => {
-        if (settings.swapAB && (a === 'ok' || a === 'back')) a = a === 'ok' ? 'back' : 'ok'; if (overlay.isOpen()) overlay.send(a); else if (a === 'back') win?.webContents.send('discord:back'); },
-      wantNav: () => overlay.isOpen() || (!!win && (discord.isShownIn(win) || panels.isShownIn(win))),
+        if (settings.swapAB && (a === 'ok' || a === 'back')) a = a === 'ok' ? 'back' : 'ok'; if (overlay.isOpen()) overlay.send(a); else if (a === 'back') win?.webContents.send('pad:back'); },
+      wantNav: () => overlay.isOpen() || (!!win && panels.isShownIn(win)),
     });
-    setupDiscord();
     const startUpdater = () => updater.init((ch, data) => win?.webContents.send(ch, data));
     if (win.webContents.isLoading()) win.webContents.once('did-finish-load', startUpdater); else startUpdater();
     // Moonlight connected (Sunshine's log): replay the start-up animation once the picture is on the

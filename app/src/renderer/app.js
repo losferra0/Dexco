@@ -22,7 +22,7 @@ const st = {
   comm: { ints: [], api: {} }, // Settings › Community: integrations and the local endpoint
 };
 const topView = () => st.stack[st.stack.length - 1];
-const VIEW_EL = { main: 'home', library: 'library', detail: 'detail', discord: 'discord', panel: 'panel' };
+const VIEW_EL = { main: 'home', library: 'library', detail: 'detail', panel: 'panel' };
 
 // ---------- helpers ----------
 function hue(str) { let h = 0; for (const c of str) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h) % 360; }
@@ -376,8 +376,7 @@ async function back() {
   if (topView() === 'settings') return closeSettings();
   sfx('back');
   const view = st.stack.pop();
-  if (view === 'discord') L.discordHide(); // a native view: it can't take part in the animation
-  if (view === 'panel') { L.panelHide?.(); st.panel = null; }
+  if (view === 'panel') { L.panelHide?.(); st.panel = null; } // a native view: it can't take part in the animation
   const page = $(VIEW_EL[view]), under = $(VIEW_EL[topView()]);
   if (topView() === 'main') homeFocus(st.hIdx, true); else if (topView() === 'library') libFocus(st.lIdx, true);
   st.busy = true;
@@ -710,7 +709,6 @@ function settingCats() {
         choice(t('Poi ripeti'), null, 'remindEvery', [30, 60, 90, 120].map((m) => [m, t('ogni {t}', { t: mins(m) })])),
       ] : []),
       { type: 'action', label: t('Anteprima notifica obiettivo'), desc: t('Mostra un obiettivo sbloccato con i colori del gioco selezionato.'), btn: t('Prova'), run: () => L.previewNotify(byId(st.focusId)?.id || st.home[0]?.id) },
-      { type: 'action', label: t('Anteprima notifica Discord'), desc: t('Mostra un messaggio di Discord di prova.'), btn: t('Prova'), run: () => L.previewDiscord() },
       { type: 'action', label: t('Prova notifica dentro al gioco'), desc: t('Avvia il gioco (es. Red Dead Redemption 2), torna qui, premi Prova e rientra nel gioco: dopo 10 secondi arriva un obiettivo di prova sopra al gioco.'), btn: t('Prova tra 10 s'), run: () => L.previewNotify(st.playing?.id || byId(st.focusId)?.id, 10000) },
     ] },
     { id: 'sound', label: t('Suoni'), rows: () => [
@@ -722,13 +720,6 @@ function settingCats() {
       st.epic
         ? { type: 'action', label: 'Epic Games', desc: t('Collegato come {name}. Serve per gli obiettivi Epic.', { name: st.epic.displayName }), btn: t('Esci'), danger: true, run: async () => { await L.epicLogout(); st.epic = null; toast(t('Account Epic scollegato.')); drawSettings(); } }
         : { type: 'action', label: 'Epic Games', desc: t('Accedi per vedere i tuoi obiettivi Epic (la password la scrivi sulla pagina di Epic).'), btn: t('Accedi'), run: epicLogin },
-      st.discord?.linked
-        ? { type: 'action', label: 'Discord', desc: t('Collegato. Chat, server e chiamate dal pulsante Discord nella home e dall’overlay in gioco.'), btn: t('Esci'), danger: true,
-          run: async () => { await L.discordLogout(); toast(t('Account Discord scollegato.')); drawSettings(); } }
-        : { type: 'action', label: 'Discord', desc: t('Accedi con il tuo account sulla pagina ufficiale di Discord (email e password le scrivi lì, oppure inquadri il QR con l’app).'), btn: t('Collega'),
-          run: () => { closeSettings(); setTimeout(openDiscord, 50); } },
-      toggle(t('Notifiche di Discord'), t('Messaggi non letti come pop-up, anche sopra al gioco.'), 'discordNotify'),
-      discordRpcRow(),
       { type: 'info', label: 'Steam, Xbox, EA, Ubisoft', desc: t('Letti dal PC, nessun accesso richiesto.'), value: t('Automatico') },
     ] },
     { id: 'community', label: t('Community'), rows: communityRows },
@@ -809,29 +800,6 @@ async function integrationOff(i) {
   await loadCommunity();
 }
 
-// Detailed Discord notifications: needs the user's own Discord application (client id + secret).
-function discordRpcRow() {
-  const r = st.discord?.rpc || {};
-  const STATE = { on: r.user ? t('Attive per {user}: vedi chi scrive e cosa.', { user: r.user }) : t('Attive: vedi chi scrive e cosa.'), waiting: t('In attesa: apri l’app Discord sul PC (non basta quella nel launcher).'),
-    authorizing: t('Conferma la richiesta nella finestra dell’app Discord.'), error: t('Errore: {error}. Ricontrolla Client ID e Secret.', { error: r.error }) };
-  if (!r.configured) return { type: 'action', label: t('Notifiche dettagliate'), desc: t('Mostra chi ti scrive e il testo del messaggio. Serve l’app Discord sul PC e una tua applicazione Discord (5 minuti, una volta sola).'), btn: t('Configura'), run: discordRpcSetup };
-  return { type: 'action', label: t('Notifiche dettagliate'), desc: STATE[r.state] || t('Connessione…'), btn: t('Rimuovi'), danger: true, run: async () => { await L.discordRpcReset(); toast(t('Notifiche dettagliate rimosse.')); } };
-}
-async function discordRpcSetup() {
-  const guide = [
-    t('1. Apri discord.com/developers/applications (si apre nel browser) e accedi.'),
-    t('2. “New Application”, un nome qualsiasi (es. Dexco), accetta e crea.'),
-    t('3. Menu OAuth2: copia il Client ID; “Reset Secret” e copia il Client Secret.'),
-    t('4. Sempre in OAuth2, “Add Redirect”: scrivi http://localhost e salva.'),
-    t('5. Incolla qui sotto. Poi l’app Discord ti chiederà di autorizzare: accetta.'),
-  ].join('\n');
-  L.discordDevPortal();
-  const v = await ask(t('Notifiche dettagliate di Discord'), guide, t('Collega'), [{ label: 'Client ID' }, { label: 'Client Secret', secret: true }]);
-  if (!v) return;
-  const err = await L.discordRpcSetup({ clientId: v[0], clientSecret: v[1] });
-  if (err) { toast(err); return; }
-  toast(t('Ora conferma nella finestra dell’app Discord.'));
-}
 
 async function epicLogin() {
   try {
@@ -980,9 +948,7 @@ function act(a) {
   if (st.busy) return;
   const v = topView();
   if (v === 'settings') return settingsAct(a);
-  if (v === 'discord') { if (a === 'back' || a === 'discord') back(); return; } // Discord has the keyboard; this is the pad
-  if (v === 'panel') { if (a === 'back') back(); return; } // same for integration panels
-  if (a === 'discord') return openDiscord();
+  if (v === 'panel') { if (a === 'back') back(); return; } // the panel page has the keyboard; this is the pad
   if (a === 'settings') return openSettings();
   if (a === 'refresh') return refresh();
   if (v === 'detail') {
@@ -1049,7 +1015,6 @@ addEventListener('keydown', (e) => {
   }
   if (topView() === 'library' && e.key.length === 1 && !e.ctrlKey && !e.altKey && e.key !== ' ') { e.preventDefault(); openSearch(e.key); return; }
   if (e.key === 'f' && e.ctrlKey) { e.preventDefault(); act('search'); return; }
-  if (e.key.toLowerCase() === 'd' && !e.ctrlKey && !e.altKey && topView() !== 'library') { e.preventDefault(); act('discord'); return; }
   if (e.key === ' ') { e.preventDefault(); act('ok'); return; }
   const a = KEYS[e.key];
   if (!a) return;
@@ -1080,7 +1045,7 @@ $('grid').addEventListener('mouseover', (e) => { const i = indexIn($('grid'), e)
 $('grid').addEventListener('click', (e) => { const i = indexIn($('grid'), e); if (i >= 0 && topView() === 'library') { if (st.searching) closeSearch(false); st.lIdx = i; act('ok'); } });
 
 // Gamepad: poll every frame, D-pad/left stick with repeat, buttons fire on press
-const BTN = { 0: 'ok', 1: 'back', 2: 'refresh', 3: 'search', 4: 'prevTab', 5: 'nextTab', 6: 'sortPrev', 7: 'sortNext', 8: 'discord', 9: 'settings', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
+const BTN = { 0: 'ok', 1: 'back', 2: 'refresh', 3: 'search', 4: 'prevTab', 5: 'nextTab', 6: 'sortPrev', 7: 'sortNext', 9: 'settings', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
 const REPEAT = new Set(['up', 'down', 'left', 'right']);
 const DELAY = 350, RATE = 90;
 const STICK = { high: 0.3, mid: 0.5, low: 0.7 }; // dead zone per sensitivity
@@ -1219,33 +1184,10 @@ function saverStop() {
 for (const ev of ['mousedown', 'wheel']) addEventListener(ev, () => saverWake(), { capture: true, passive: true });
 saverArm();
 
-// ---------- Discord ----------
-// The official web client in a native view main lays over #dc-frame (same place, same rounded corners).
-const dcRect = () => { const r = $('dc-frame').getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height }; };
-async function openDiscord() {
-  if (st.busy || topView() === 'discord' || !['main', 'library', 'detail'].includes(topView())) return;
-  $('discord').hidden = false;
-  await openView('discord');
-  if (topView() === 'discord') L.discordShow(dcRect());
-}
-new ResizeObserver(() => { if (topView() === 'discord' && !st.busy) L.discordBounds(dcRect()); }).observe($('dc-frame'));
-$('dc-btn').onclick = () => openDiscord();
-function discordStatus(s) {
-  const n = s?.unread || 0;
-  $('dc-badge').hidden = !n;
-  $('dc-badge').textContent = n > 9 ? '9+' : String(n);
-  $('dc-btn').title = s?.linked ? (n ? t('Discord · {n} non letti', { n }) : 'Discord') : t('Discord · non collegato');
-  st.discord = s;
-  if (topView() === 'settings') drawSettings();
-}
-L.onDiscord?.((type, data) => {
-  if (type === 'status') discordStatus(data);
-  else if (type === 'back' && (topView() === 'discord' || topView() === 'panel')) back(); // main's pad reader, while the page has the focus
-});
-L.discordStatus?.().then(discordStatus, () => {});
+L.onPadBack?.(() => { if (topView() === 'panel') back(); }); // main's pad reader, while the panel page has the focus
 
 // ---------- integration panels ----------
-// Like Discord: the integration's web page in a native view main lays over #pn-frame.
+// The integration's web page in a native view main lays over #pn-frame.
 const pnRect = () => { const r = $('pn-frame').getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height }; };
 async function openPanel(id) {
   const p = st.panels.find((x) => x.id === id);

@@ -31,7 +31,7 @@ body { margin: 0; height: 100vh; overflow: hidden; background: transparent; colo
 @keyframes time { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 @media (prefers-reduced-motion: reduce) { .note, .note.out { animation-duration: 1ms; } }
 
-/* Discord message: header with the logo and where it was written, then the avatar and the message as a chat bubble */
+/* Message card (integrations): header with where it was written, then the avatar and the message as a chat bubble */
 .note.dc { --accent: #5865f2; --bg: #1e1f24; display: block; width: 27rem; padding: .85rem 1.1rem 1.15rem;
   box-shadow: 0 1rem 3rem rgba(0, 0, 0, .55), inset 0 0 0 1px rgba(255, 255, 255, .07); }
 .dc header { display: flex; align-items: center; gap: .45rem; font-size: .78rem; font-weight: 650; color: #fff; margin-bottom: .7rem; }
