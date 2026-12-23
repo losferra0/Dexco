@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Add a game that starts with a command**: Settings › Library › Add a game now also takes command-line arguments, for games opened through another program. The same .exe can be added more than once with different arguments.
+
 ## 0.3.0 – 2026-12-20
 
 - **Add a game by hand**: Settings › Library › Add a game, choose its .exe and its name. It gets Steam artwork when the name matches, is tracked like the other games and can be removed from the same page.

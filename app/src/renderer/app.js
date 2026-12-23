@@ -682,8 +682,8 @@ function settingCats() {
       toggle(t('Giochi non installati nella home'), t('In Libreria ci sono sempre (filtro Installati). Per ora solo Steam.'), 'showAll'),
       ...stores.map(([k, v]) => ({ type: 'toggle', label: t('Giochi {store}', { store: v }), desc: t('Mostra i giochi di {store} nel launcher.', { store: v }), on: !(s.hiddenStores || []).includes(k),
         set: (on) => save({ hiddenStores: on ? (s.hiddenStores || []).filter((x) => x !== k) : [...(s.hiddenStores || []), k] }) })),
-      { type: 'action', label: t('Aggiungi un gioco'), desc: t('Scegli il file .exe di un gioco che Dexco non trova da solo.'), btn: t('Aggiungi'), run: addManualGame },
-      ...st.games.filter((g) => g.source === 'manual').map((g) => ({ type: 'action', label: g.title, desc: g.launch.target, btn: t('Rimuovi'), danger: true,
+      { type: 'action', label: t('Aggiungi un gioco'), desc: t('Scegli il file .exe di un gioco che Dexco non trova da solo. Se si avvia con un comando, scrivi anche gli argomenti.'), btn: t('Aggiungi'), run: addManualGame },
+      ...st.games.filter((g) => g.source === 'manual').map((g) => ({ type: 'action', label: g.title, desc: [g.launch.target, ...(g.launch.args || [])].join(' '), btn: t('Rimuovi'), danger: true,
         run: async () => { await L.manualRemove(g.id); toast(t('{game} rimosso dalla libreria.', { game: g.title })); drawSettings(); } })),
     ] },
     { id: 'ingame', label: t('In gioco'), rows: () => [
@@ -731,13 +731,13 @@ function settingCats() {
     ] },
   ];
 }
-// Settings › Libreria: pick an exe, then confirm or change its name.
+// Settings › Libreria: pick an exe, then confirm or change its name and type its arguments, if any.
 async function addManualGame() {
   const p = await L.manualPick();
   if (!p) return;
-  const r = await ask(t('Aggiungi un gioco'), p.exe, t('Aggiungi'), [{ label: t('Nome'), value: p.title }]);
+  const r = await ask(t('Aggiungi un gioco'), p.exe, t('Aggiungi'), [{ label: t('Nome'), value: p.title }, { label: t('Argomenti (facoltativi)') }]);
   if (!r) return;
-  if (await L.manualAdd(r[0])) { toast(t('{game} aggiunto alla libreria.', { game: r[0].trim() })); drawSettings(); }
+  if (await L.manualAdd(r[0], r[1])) { toast(t('{game} aggiunto alla libreria.', { game: r[0].trim() })); drawSettings(); }
   else toast(t('Scrivi un nome per il gioco.'));
 }
 // Settings › Community: folders, themes, integrations (with consent), the local endpoint, the guide.

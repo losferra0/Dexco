@@ -13,7 +13,7 @@ press the Xbox button, and get an in-game menu, as you would on a real console.
 
 ### One library for every store
 - Finds installed games from **Steam, Epic, EA, Ubisoft and Xbox** on its own, with no sign-in needed.
-- Any other game can be added by hand from its .exe (Settings › Library).
+- Any other game can be added by hand from its .exe, with command-line arguments if it needs them (Settings › Library).
 - Shows the Steam games you own but haven't installed. One click installs them.
 - Downloads covers, logos and artwork for each game, and colors the whole interface to match the game you've selected.
 - Filters (All, Installed, Favorites, each store) and sorting (A–Z, Recently played, Most played, Most achievements, Completion). Change the sort with LT/RT.

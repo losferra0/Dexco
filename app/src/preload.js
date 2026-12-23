@@ -62,7 +62,7 @@ contextBridge.exposeInMainWorld('launcher', {
   previewNotify: (id, delay) => ipcRenderer.invoke('preview:notify', id, delay),
   openDataFolder: () => ipcRenderer.invoke('app:openData'),
   manualPick: () => ipcRenderer.invoke('manual:pick'), // file dialog: { exe, title } or null
-  manualAdd: (title) => ipcRenderer.invoke('manual:add', title), // adds the exe just picked
+  manualAdd: (title, args) => ipcRenderer.invoke('manual:add', title, args), // adds the exe just picked, args as one string
   manualRemove: (id) => ipcRenderer.invoke('manual:remove', id),
   epicStatus: () => ipcRenderer.invoke('epic:status'), // { displayName } | null
   epicLogin: () => ipcRenderer.invoke('epic:login'),

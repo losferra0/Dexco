@@ -194,12 +194,16 @@ function integrationGamesChanged() {
   rebuildTimer = setTimeout(() => { (scanned ? rebuild() : refresh()).catch((e) => console.error('[int] games', e)); }, 300);
 }
 
-// Games added by hand (Settings > Libreria): manual.json = [{ id, title, exe }].
+// Games added by hand (Settings > Libreria): manual.json = [{ id, title, exe, args? }] (args as typed).
 let manual = [];
 let pickedExe = null; // last exe chosen in the file dialog: the only one manual:add accepts
+// "a b" and --x="a b" stay one argument each.
+const splitArgs = (s) => (String(s || '').match(/(?:"[^"]*"|[^\s"])+/g) || []).map((a) => a.replace(/"/g, ''));
+// No tracking for Windows' own programs (cmd, powershell...): "Close game" stops everything running from installDir.
+const inWindows = (exe) => path.resolve(exe).toLowerCase().startsWith((process.env.SystemRoot || 'C:\\Windows').toLowerCase() + path.sep);
 const manualGame = (m) => ({
-  id: m.id, source: 'manual', title: m.title, installed: true, installDir: path.dirname(m.exe),
-  launch: { type: 'exe', target: m.exe },
+  id: m.id, source: 'manual', title: m.title, installed: true, installDir: inWindows(m.exe) ? undefined : path.dirname(m.exe),
+  launch: { type: 'exe', target: m.exe, args: splitArgs(m.args) },
 });
 function setManual(list) {
   manual = list;
@@ -212,13 +216,15 @@ async function manualPick() {
   pickedExe = r.canceled ? null : r.filePaths[0];
   return pickedExe && { exe: pickedExe, title: path.basename(pickedExe, path.extname(pickedExe)) };
 }
-function manualAdd(title) {
+function manualAdd(title, args) {
   const exe = pickedExe;
   title = String(title || '').trim().slice(0, 200);
+  args = String(args || '').trim();
   if (!exe || !title) return false;
   pickedExe = null;
-  const id = 'manual:' + crypto.createHash('sha1').update(exe.toLowerCase()).digest('hex').slice(0, 12);
-  return setManual([...manual.filter((m) => m.id !== id), { id, title, exe }]).then(() => true);
+  // Same exe, other arguments: another game (emulators). Without arguments the id is the one 0.3.0 gave.
+  const id = 'manual:' + crypto.createHash('sha1').update(exe.toLowerCase() + (args && '\n' + args)).digest('hex').slice(0, 12);
+  return setManual([...manual.filter((m) => m.id !== id), { id, title, exe, args }]).then(() => true);
 }
 
 function applyAutostart() {
@@ -577,7 +583,7 @@ function setupIpc() {
   ipcMain.handle('win:maximize', () => { if (!win) return; if (win.isFullScreen()) win.setFullScreen(false); else if (win.isMaximized()) win.unmaximize(); else win.maximize(); });
   ipcMain.handle('win:close', () => win?.close());
   ipcMain.handle('manual:pick', () => manualPick());
-  ipcMain.handle('manual:add', (_e, title) => manualAdd(title));
+  ipcMain.handle('manual:add', (_e, title, args) => manualAdd(title, args));
   ipcMain.handle('manual:remove', (_e, id) => setManual(manual.filter((m) => m.id !== String(id))).then(() => true));
   ipcMain.handle('games:details', (_e, id) => libraries.details(String(id)));
   ipcMain.handle('image:palette', (_e, url) => palette(String(url || '')));
@@ -631,13 +637,13 @@ async function smoke() {
   console.log(`[smoke] ok: ${list.length} giochi, sorgenti: ${[...new Set(list.map((g) => g.source))].join(', ') || 'nessuna'}`);
   // Manual game: added from the picked exe, listed in Settings > Libreria, then removed (nothing written in smoke).
   pickedExe = process.execPath;
-  await manualAdd('  Gioco di prova  ');
+  await manualAdd('  Gioco di prova  ', ' run "C:\\a b\\g.exe" --x="1 2" ');
   const mg = games.find((x) => x.source === 'manual');
   await win.webContents.executeJavaScript("st.stack.push('settings'); sset.cat = settingCats().findIndex((c) => c.id === 'library')");
   const row = await win.webContents.executeJavaScript("settingCats().find((c) => c.id === 'library').rows().some((r) => r.label === 'Gioco di prova')");
   await setManual([]);
   await win.webContents.executeJavaScript("st.stack.pop()");
-  console.log(`[smoke] gioco manuale: ${mg?.title}|${mg?.launch.type}|riga=${row}|rimosso=${!games.some((x) => x.source === 'manual')}|senza scelta=${manualAdd('x')}`);
+  console.log(`[smoke] gioco manuale: ${mg?.title}|${mg?.launch.type}|args=${JSON.stringify(mg?.launch.args)}|cmd seguito=${!!manualGame({ exe: path.join(process.env.SystemRoot, 'System32', 'cmd.exe') }).installDir}|riga=${row}|rimosso=${!games.some((x) => x.source === 'manual')}|senza scelta=${manualAdd('x')}`);
   // Overlay window loads and opens with a game (no game needs to run).
   const g = list[0];
   if (g) {
