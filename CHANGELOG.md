@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.1 – 2026-12-23
 
 - **Add a game that starts with a command**: Settings › Library › Add a game now also takes command-line arguments, for games opened through another program. The same .exe can be added more than once with different arguments.
 
