@@ -13,3 +13,5 @@ app/ARCHITECTURE.md
 app/build/make-icon.py
 # Plans and specs, kept only on this PC
 /docs/superpowers/
+# Promo videos, kept only on this PC
+/video/
