@@ -2,6 +2,7 @@
 // Shows over borderless/windowed games; exclusive-fullscreen games draw over every other window.
 const { BrowserWindow, screen } = require('electron');
 const path = require('path');
+const { lockWindow } = require('./lockWindow');
 
 let ow = null;
 let open = false;
@@ -19,6 +20,7 @@ function create() {
     webPreferences: { preload: path.join(__dirname, '..', 'preload.js') },
   });
   ow.setAlwaysOnTop(true, 'screen-saver');
+  lockWindow(ow);
   ow.loadFile(path.join(__dirname, '..', 'renderer', 'overlay.html'));
   ow.webContents.on('render-process-gone', () => ow?.destroy()); // 'closed' below: the game must not stay paused
   ow.on('closed', () => { ow = null; open = closing = false; clearTimeout(closeTimer); onHidden(); });
