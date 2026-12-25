@@ -11,6 +11,9 @@
 - **Cover size** (Settings › Appearance) works again, in the home row and in the library.
 - The spinner shown while a game starts turns again.
 - Some texts that stayed in Italian are now translated: the overlay's "Close game?" question, the game count on the home, the Epic sign-in window.
+- **A game is no longer left paused if Dexco crashes** while the game is paused: the game resumes by itself.
+- Medal clips and screenshots now show up in the overlay: the list stayed on "Loading…" when there were any.
+- Security: Dexco's own windows can no longer be sent to another page or open new windows.
 
 ## 0.3.1 – 2026-12-23
 

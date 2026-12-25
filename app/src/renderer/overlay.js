@@ -199,12 +199,12 @@ async function showMedia() {
   $('m-count').textContent = list.length ? String(list.length) : '';
   if (!list.length) { $('m-grid').replaceChildren(el('p', 'empty', t('Nessuna clip o screenshot di questo gioco.'))); return; }
   $('m-grid').replaceChildren(...list.map((m, i) => {
-    const t = el('div', 'tile ' + m.type);
-    if (m.thumb) t.style.backgroundImage = bgUrl(m.thumb);
-    t.append(el('span', 'tag', m.type === 'clip' ? t('Clip') : t('Screenshot')));
-    t.dataset.url = m.url; t.dataset.type = m.type;
-    t.onclick = () => { focusMedia(2 + i, true); view(t); };
-    return t;
+    const tile = el('div', 'tile ' + m.type); // not `t`: that is the translate function
+    if (m.thumb) tile.style.backgroundImage = bgUrl(m.thumb);
+    tile.append(el('span', 'tag', m.type === 'clip' ? t('Clip') : t('Screenshot')));
+    tile.dataset.url = m.url; tile.dataset.type = m.type;
+    tile.onclick = () => { focusMedia(2 + i, true); view(tile); };
+    return tile;
   }));
   focusMedia(o.m, true);
 }

@@ -2,6 +2,7 @@
 // always-on-top transparent window over the game. Styled with the game's colors and art.
 const { BrowserWindow, screen, ipcMain } = require('electron');
 const path = require('path');
+const { lockWindow } = require('./lockWindow');
 
 let nw = null;
 let ready = null;
@@ -18,6 +19,7 @@ function create() {
   });
   nw.setAlwaysOnTop(true, 'screen-saver');
   nw.setIgnoreMouseEvents(true);
+  lockWindow(nw);
   nw.loadFile(path.join(__dirname, '..', 'renderer', 'notify.html'));
   nw.on('closed', () => { nw = null; ready = null; });
   ready = new Promise((r) => nw.webContents.once('did-finish-load', r));
