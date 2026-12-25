@@ -12,6 +12,7 @@
 - The spinner shown while a game starts turns again.
 - Some texts that stayed in Italian are now translated: the overlay's "Close game?" question, the game count on the home, the Epic sign-in window.
 - **A game is no longer left paused if Dexco crashes** while the game is paused: the game resumes by itself.
+- Closing Dexco now always quits it. Once the overlay or a notification had been shown it stayed open in the background, and a paused game stayed paused.
 - Medal clips and screenshots now show up in the overlay: the list stayed on "Loading…" when there were any.
 - Security: Dexco's own windows can no longer be sent to another page or open new windows.
 
