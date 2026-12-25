@@ -550,7 +550,7 @@ function createWindow() {
   lockWindow(win);
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
   win.once('ready-to-show', () => { win.show(); win.focus(); });
-  win.on('closed', () => { win = null; integrations.stopAll(); }); // hidden integration pages must not keep the app alive
+  win.on('closed', () => { win = null; app.quit(); }); // hidden windows (overlay, notifications, integrations) must not keep the app alive, and a game paused
   // Alt+Tab from the launcher back into a game left running: count it as resuming.
   win.on('blur', () => setTimeout(async () => {
     const s = session;
