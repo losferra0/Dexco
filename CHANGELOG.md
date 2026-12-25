@@ -7,6 +7,10 @@
 - **The controller no longer moves the game under the overlay**: the game is paused while the overlay is open (Settings › In game). Games with anti-cheat are never paused, so they can still read the controller.
 - Closing the overlay always gives the focus back to the game, and reopening it quickly no longer makes it disappear.
 - If the anti-cheat check can't finish, the game is treated as having one and is not paused.
+- **Steam games you own but haven't installed are back** in the library with the newest Steam client, which stores its app list in a new place.
+- **Cover size** (Settings › Appearance) works again, in the home row and in the library.
+- The spinner shown while a game starts turns again.
+- Some texts that stayed in Italian are now translated: the overlay's "Close game?" question, the game count on the home, the Epic sign-in window.
 
 ## 0.3.1 – 2026-12-23
 

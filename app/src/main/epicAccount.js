@@ -5,6 +5,7 @@
 const { app, BrowserWindow, safeStorage, session } = require('electron');
 const fs = require('fs');
 const path = require('path');
+const { t } = require('../renderer/i18n.js');
 
 const CLIENT = '34a02cf8f4414e29b15921876da36f9a';
 const SECRET = 'daafbccc737745039dffe53d94fc76cf';
@@ -37,7 +38,7 @@ async function oauth(body) {
 function login(parent) {
   return new Promise((resolve, reject) => {
     const w = new BrowserWindow({
-      parent, modal: !!parent, width: 520, height: 760, autoHideMenuBar: true, title: 'Accedi a Epic Games',
+      parent, modal: !!parent, width: 520, height: 760, autoHideMenuBar: true, title: t('Accedi a Epic Games'),
       webPreferences: { session: session.fromPartition('epic-login') }, // own cookies, nothing shared with the launcher
     });
     let done = false;

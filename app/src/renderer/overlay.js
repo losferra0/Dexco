@@ -105,7 +105,7 @@ function choose(act, id) {
     return act === 'ach' ? showAch() : act === 'media' ? showMedia() : showPanel(id);
   }
   if (act === 'volume') return;
-  if (act === 'close') { sfx('ok'); o.view = 'confirm'; $('c-title').textContent = `Chiudere ${o.info.title}?`; $('confirm').hidden = false; focusBtn(0, true); }
+  if (act === 'close') { sfx('ok'); o.view = 'confirm'; $('c-title').textContent = t('Chiudere {game}?', { game: o.info.title }); $('confirm').hidden = false; focusBtn(0, true); }
 }
 
 // Integration panels: one menu item each (after Media), with its unread badge; the page opens in a card
