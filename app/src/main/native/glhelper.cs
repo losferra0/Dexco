@@ -3,6 +3,7 @@
 // Commands (the game is identified by its install folder; every process running from it counts):
 //   glhelper mute <dir> 1|0   mute / unmute the game's audio sessions on every output device; prints the count
 //   glhelper focus <dir>      brings the game's main window to the front; prints 1 or 0
+//   glhelper win <dir>        prints "<hwnd> <1|0>": the game's main window (0: none) and whether it is in front
 //   glhelper isfg <dir>       prints 1 when the foreground window belongs to the game
 //   glhelper getvol <dir>     prints the game's volume, 0-100 (-1: no audio session yet)
 //   glhelper vol <dir> <0-100> sets the game's volume
@@ -28,6 +29,7 @@ static class Program {
         case "vol": Console.Write(Audio.SetVolume(pids, int.Parse(a[2]))); return 0;
         case "mute": Console.Write(Audio.Mute(pids, a.Length > 2 && a[2] == "1")); return 0;
         case "focus": Console.Write(Win.Focus(pids) ? 1 : 0); return 0;
+        case "win": Console.Write(Win.State(pids)); return 0;
         case "isfg": Console.Write(Win.IsForeground(pids) ? 1 : 0); return 0;
         case "haswin": Console.Write(Win.HasMainWindow(pids) ? 1 : 0); return 0;
         case "freeze": Console.Write(Freeze(pids, a.Length > 2 && a[2] == "1")); return 0;
@@ -81,7 +83,7 @@ static class Program {
         var n = System.IO.Path.GetFileName(f).ToLowerInvariant();
         if (n.StartsWith("easyanticheat") || n.StartsWith("beservice") || n.StartsWith("battleye") || n == "eac_launcher.exe" || n.Contains("anticheat")) return true;
       }
-    } catch { }
+    } catch { return true; } // not readable to the end: better never paused than a player kicked
     return false;
   }
 
@@ -107,7 +109,8 @@ static class Win {
   [DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr h, out int pid);
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
-  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
+  [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr h, int cmd);
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, int flags);
   [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, int flags, IntPtr extra);
@@ -137,9 +140,21 @@ static class Win {
   public static bool Focus(HashSet<int> pids) {
     var h = MainWindow(pids);
     if (h == IntPtr.Zero) return false;
-    if (IsIconic(h)) ShowWindow(h, 9); // SW_RESTORE
+    if (InFront(h)) return true;
+    if (IsIconic(h)) ShowWindowAsync(h, 9); // SW_RESTORE; async: a paused game would block us
     keybd_event(0x12, 0, 0, IntPtr.Zero); keybd_event(0x12, 0, 2, IntPtr.Zero); // an Alt tap lets a background process take the foreground
-    return SetForegroundWindow(h);
+    SetForegroundWindow(h);
+    // Its return value is not proof (Windows may only flash the taskbar button): look at who is in front.
+    for (int i = 0; i < 10; i++) { if (InFront(h)) return true; System.Threading.Thread.Sleep(30); }
+    return false;
+  }
+
+  // The window itself or a dialog it owns (3 = GA_ROOTOWNER).
+  static bool InFront(IntPtr h) { return GetAncestor(GetForegroundWindow(), 3) == h; }
+
+  public static string State(HashSet<int> pids) {
+    var h = MainWindow(pids);
+    return h.ToInt64() + " " + (h != IntPtr.Zero && InFront(h) ? 1 : 0);
   }
 
   public static bool FocusHwnd(IntPtr h) {

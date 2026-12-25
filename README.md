@@ -32,7 +32,7 @@ press the Xbox button, and get an in-game menu, as you would on a real console.
 ### In-game overlay
 Press the **Xbox button** (or Alt+Shift+G) while playing:
 - Resume, change the game's volume, browse achievements, save a Medal clip or screenshot, go back to the library, or close the game.
-- **Back to the library pauses the game** (the story doesn't move on) and mutes it, as on a console. This is skipped for games with anti-cheat.
+- **The game is paused while the overlay is open**, so your controller moves only the menu. Going back to the library keeps it paused (the story doesn't move on) and mutes it, as on a console. Games with anti-cheat are never paused.
 - **Close game** asks the game to quit first, so it can save, and forces it only if it doesn't respond.
 
 ![Overlay](screenshots/overlay.png)

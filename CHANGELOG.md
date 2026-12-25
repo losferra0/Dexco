@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Games get the focus when they start**: Dexco now waits for the game's real window, even when it opens long after the game's own launcher or splash screen, and brings it to the front. No more Alt+Tab.
+- Running games are detected faster, without PowerShell.
+- **The controller no longer moves the game under the overlay**: the game is paused while the overlay is open (Settings › In game). Games with anti-cheat are never paused, so they can still read the controller.
+- Closing the overlay always gives the focus back to the game, and reopening it quickly no longer makes it disappear.
+- If the anti-cheat check can't finish, the game is treated as having one and is not paused.
+
 ## 0.3.1 – 2026-12-23
 
 - **Add a game that starts with a command**: Settings › Library › Add a game now also takes command-line arguments, for games opened through another program. The same .exe can be added more than once with different arguments.

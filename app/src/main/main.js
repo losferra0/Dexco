@@ -5,7 +5,7 @@ const path = require('path');
 const libraries = require('./libraries');
 const { palette } = require('./palette');
 const artwork = require('./artwork');
-const { detector, killGame, setMuted, focusGame, isForeground, hasWindow, getVolume, setVolume, pressKey, freezeGame, hasAntiCheat } = require('./running');
+const { detector, killGame, setMuted, focusGame, gameWindow, followWindow, isForeground, hasWindow, getVolume, setVolume, pressKey, freezeGame, hasAntiCheat } = require('./running');
 const notify = require('./notify');
 const stream = require('./stream');
 const updater = require('./updater');
@@ -284,7 +284,7 @@ async function watch(game, token) {
       if (!seen) console.log(`[game] processo rilevato dopo ${Math.round((Date.now() - t0) / 1000)} s, attendo la finestra`);
       seen ||= Date.now();
       if (!game.installDir || Date.now() - seen > 20000 || (await hasWindow(game))) break;
-    } else if (Date.now() - t0 > START_TIMEOUT) { endSession(token); return sendState(game.id, 'failed'); }
+    } else if (Date.now() - t0 > START_TIMEOUT) { console.log('[game] nessun processo del gioco trovato'); endSession(token); return sendState(game.id, 'failed'); }
     if (win) { win.setAlwaysOnTop(true, 'screen-saver'); win.moveTop(); } // pop-ups that open topmost go above us: take the top again
     await wait(1000);
   }
@@ -292,10 +292,10 @@ async function watch(game, token) {
   console.log(`[game] in gioco dopo ${Math.round((Date.now() - t0) / 1000)} s`);
   const started = Date.now();
   token.started = started;
-  token.antiCheat = game.installDir ? hasAntiCheat(game).catch(() => true) : Promise.resolve(true); // looked up once, used by toLibrary
+  token.antiCheat = game.installDir ? hasAntiCheat(game).catch(() => true) : Promise.resolve(true); // looked up once, used by syncPause
   keepOnTop(false);
   sendState(game.id, 'running');
-  toGame(game, token); // it opened under the launching screen
+  toGame(game, token).catch((e) => console.error('focus failed', e)); // it opened under the launching screen
   companion(token).catch((e) => console.error('companion failed', e));
   // Two misses in a row: a game restarting itself (launcher -> game exe) is not a close.
   for (let misses = 0; alive() && misses < 2;) { await wait(3000); misses = (await isRunning()) ? 0 : misses + 1; }
@@ -366,24 +366,40 @@ function toLibrary() {
   // Over the game, which may be topmost itself: briefly on top so Windows lets us take the front.
   if (win) { win.setAlwaysOnTop(true, 'screen-saver'); front(); setTimeout(() => { if (session?.away) win?.setAlwaysOnTop(false); }, 1500); }
   overlay.hide(); // after the launcher took the front: hiding first hands it back to the game
-  freeze(s);
+  syncPause(s);
 }
 
-// Library with a game left running: its processes are suspended (like a console's home menu), so the
-// story does not go on. Not for games with an anti-cheat, which could kick the player for it.
-async function freeze(s) {
-  if (!settings.freezeAway) return console.log('[game] in libreria, gioco attivo (pausa disattivata)');
-  if (await s.antiCheat) return console.log('[game] in libreria: anti-cheat trovato, il gioco non viene messo in pausa');
-  if (session !== s || !s.away || s.frozen) return;
-  s.frozen = (await freezeGame(s.game, true)) > 0;
-  console.log(`[game] in libreria, gioco ${s.frozen ? 'in pausa' : 'non messo in pausa (accesso negato)'}`);
-  if (session !== s || !s.away) thaw(s); // resumed meanwhile
+// While the launcher or the overlay is in front, the game's processes are suspended (like a console's home
+// menu): the story does not go on, and the controller doesn't move the game too (games read it even without
+// the focus). Not for games with an anti-cheat, which could kick the player for it.
+// Brings the game to the state it should be in now. One call at a time: suspending twice needs two resumes.
+function syncPause(s) {
+  const want = () => session === s && !s.closing && !!settings.freezeAway && (s.away || overlay.isOpen());
+  s.pausing = (s.pausing || Promise.resolve()).then(async () => {
+    if (SMOKE || want() === !!s.frozen) return;
+    if (!s.frozen) {
+      if (await s.antiCheat) return console.log('[game] anti-cheat trovato, il gioco non viene messo in pausa');
+      if (!want()) return;
+      s.frozen = (await freezeGame(s.game, true)) > 0;
+      console.log(`[game] ${s.frozen ? 'in pausa' : 'non messo in pausa (accesso negato)'}`);
+    } else {
+      await gamepad.released();
+      if (want()) return;
+      s.frozen = false;
+      await freezeGame(s.game, false);
+      console.log('[game] ripreso dalla pausa');
+    }
+  }).catch((e) => console.error('pause failed', e));
+  return s.pausing;
 }
-async function thaw(s) {
-  if (!s?.frozen) return;
-  s.frozen = false;
-  await freezeGame(s.game, false);
-  console.log('[game] ripreso dalla pausa');
+
+// Overlay closed over a running game: back in front (Windows may pick the launcher instead) and resumed.
+async function overlayGone() {
+  const s = session;
+  if (SMOKE || !s?.started || s.away) return;
+  const front = await focusGame(s.game);
+  await syncPause(s);
+  if (!front && session === s && !s.away && !overlay.isOpen()) focusGame(s.game);
 }
 
 // Back to the game: unmuted, black launcher behind it, game window in front.
@@ -392,40 +408,41 @@ async function resumeGame() {
   overlay.hide();
   if (!s?.away) return;
   s.away = false;
-  await thaw(s);
+  await syncPause(s);
   if (s.muted) setMuted(s.game, false);
   sendState(s.game.id, 'running');
-  toGame(s.game, s);
+  toGame(s.game, s).catch((e) => console.error('focus failed', e));
 }
 
-// Game window to the front. Windows may refuse the switch, or the game may swap its window after the
-// splash: then the black launcher would stay over it, so it gets minimized (the game is next in line).
-async function toGame(game, token) {
+// Game window to the front, for the first minutes: see followWindow.
+function toGame(game, token) {
   win?.setAlwaysOnTop(false);
-  await focusGame(game);
-  for (let i = 0; i < 4; i++) {
-    await wait(1500);
-    if (session !== token || token.away) return;
-    if (await isForeground(game)) continue;
-    console.log('[game] il gioco non è in primo piano: riduco il launcher');
-    win?.minimize();
-    await focusGame(game);
-  }
+  const until = Date.now() + START_TIMEOUT;
+  return followWindow({
+    look: () => gameWindow(game),
+    focus: () => focusGame(game),
+    minimize: () => { console.log('[game] il gioco non è in primo piano: riduco il launcher'); win?.minimize(); },
+    ours: () => !!win?.isFocused(),
+    active: () => session === token && !token.away && !token.closing && Date.now() < until,
+    busy: () => overlay.isOpen(),
+    pause: () => wait(1500),
+  });
 }
 
 // Close the running game: politely first (it can save on exit), then forced. Waits until it is gone.
 async function closeGame() {
   const s = session;
   if (!s?.started) return;
+  s.closing = true;
   overlay.hide();
-  await thaw(s); // a suspended process may not take the close
+  await syncPause(s); // a suspended process may not take the close
   if (s.away) setMuted(s.game, false);
   if (s.away) focusGame(s.game); // a game asked to quit may show its own "save and quit?" first
   const how = await killGame(s.game);
   console.log(`[game] chiusura ${s.game.title}: ${{ closed: 'chiuso dal gioco', killed: 'arrestato', failed: 'non arrestato' }[how]}`);
   const isRunning = detector(s.game);
   for (let t = 0; t < 10 && (await isRunning()); t++) await wait(500);
-  if (how === 'failed' && (await isRunning())) { front(); sendState(s.game.id, 'stuck'); return; }
+  if (how === 'failed' && (await isRunning())) { s.closing = false; front(); sendState(s.game.id, 'stuck'); return; }
   finish(s);
 }
 
@@ -466,7 +483,9 @@ async function toggleOverlay() {
     return;
   }
   console.log(`[overlay] apro su ${g.title}`);
-  overlay.show(await overlayInfo(g, { startedAt: session.started, canClose: !!g.installDir, away: !!session.away, volume: await getVolume(g) }));
+  const s = session;
+  await overlay.show(await overlayInfo(g, { startedAt: s.started, canClose: !!g.installDir, away: !!s.away, volume: await getVolume(g) }));
+  syncPause(s); // after the overlay took the front
 }
 async function overlayInfo(g, extra) {
   const art = g.images?.cover || g.images?.hero;
@@ -533,7 +552,7 @@ function createWindow() {
     const s = session;
     if (s?.away && !BrowserWindow.getFocusedWindow() && (await isForeground(s.game)) && session === s && s.away) {
       s.away = false;
-      thaw(s);
+      syncPause(s);
       if (s.muted) setMuted(s.game, false);
       sendState(s.game.id, 'running');
     }
@@ -833,6 +852,7 @@ if (!app.requestSingleInstanceLock()) {
     games = readJson('games.json', []);
     manual = [].concat(readJson('manual.json', [])).filter((m) => m?.id && m.title && m.exe);
     setupIpc();
+    overlay.onHidden(() => overlayGone().catch((e) => console.error('overlay close', e)));
     panels.init({ smoke: SMOKE, onChange: broadcastPanels });
     integrations.init({
       root: communityDir('integrations'), dataRoot: communityDir('integrations-data'), appVersion: app.getVersion(),

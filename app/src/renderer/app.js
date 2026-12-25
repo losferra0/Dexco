@@ -689,7 +689,7 @@ function settingCats() {
     { id: 'ingame', label: t('In gioco'), rows: () => [
       { type: 'info', label: t('Menu in gioco'), desc: t('Apre l’overlay sopra al gioco.'), value: t('Alt+Maiusc+G · tasto Xbox') },
       { type: 'action', label: t('Anteprima menu in gioco'), desc: t('Apre l’overlay con il gioco selezionato, senza avviarlo.'), btn: t('Prova'), run: () => L.previewOverlay(byId(st.focusId)?.id || st.home[0]?.id) },
-      toggle(t('Metti in pausa il gioco in libreria'), t('Quando torni alla libreria dall’overlay il gioco si ferma (la storia non va avanti) fino a quando riprendi. Non vale per i giochi con anti-cheat.'), 'freezeAway'),
+      toggle(t('Metti in pausa il gioco nel menu e in libreria'), t('Con l’overlay aperto o in libreria il gioco si ferma fino a quando riprendi, così non riceve nemmeno i comandi del controller. Non vale per i giochi con anti-cheat.'), 'freezeAway'),
       toggle(t('Silenzia il gioco in libreria'), t('Quando torni alla libreria dall’overlay, l’audio del gioco si ferma fino a quando riprendi.'), 'muteAway'),
       choice(t('Medal: tasto clip'), t('Lo stesso tasto impostato in Medal.'), 'medalClipKey', MEDAL_KEYS.map((k) => [k, k || t('Nessuno')])),
       choice(t('Medal: tasto screenshot'), t('Lo stesso tasto impostato in Medal.'), 'medalShotKey', MEDAL_KEYS.map((k) => [k, k || t('Nessuno')])),

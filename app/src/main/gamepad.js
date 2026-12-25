@@ -29,6 +29,12 @@ function load() {
   }
 }
 
+// Waits until no pad button is pressed (at most `max` ms), so the press that closes a menu isn't read by the game too.
+let anyDown = false;
+async function released(max = 1500) {
+  for (const t0 = Date.now(); anyDown && Date.now() - t0 < max;) await new Promise((r) => setTimeout(r, 20));
+}
+
 // onToggle(): Guide pressed, or View+Menu together (for when Game Bar / Steam keep the Guide button).
 // onNav(action): menu navigation, only while wantNav() is true (the overlay is open).
 function start({ onToggle, onNav, wantNav }) {
@@ -39,11 +45,13 @@ function start({ onToggle, onNav, wantNav }) {
   const timer = setInterval(() => {
     const now = Date.now();
     const down = new Set();
+    anyDown = false;
     for (let i = 0; i < 4; i++) {
       const s = {};
       if (getState(i, s) !== 0) { prev[i] = 0; continue; }
       const pressed = s.buttons & ~prev[i];
       prev[i] = s.buttons;
+      if (s.buttons) anyDown = true;
       const combo = B.start | B.back;
       if (pressed & B.guide || ((s.buttons & combo) === combo && pressed & combo)) onToggle();
       for (const [k, a] of Object.entries(NAV)) if (s.buttons & B[k]) down.add(a);
@@ -60,4 +68,4 @@ function start({ onToggle, onNav, wantNav }) {
   return () => clearInterval(timer);
 }
 
-module.exports = { start };
+module.exports = { start, released };

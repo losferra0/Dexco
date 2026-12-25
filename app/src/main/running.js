@@ -3,8 +3,8 @@
 const { execFile } = require('child_process');
 const path = require('path');
 
-const run = (cmd, args) => new Promise((resolve) => {
-  execFile(cmd, args, { encoding: 'utf8', windowsHide: true, timeout: 8000 }, (err, out) => resolve(err ? '' : out));
+const run = (cmd, args, timeout = 8000) => new Promise((resolve) => {
+  execFile(cmd, args, { encoding: 'utf8', windowsHide: true, timeout }, (err, out) => resolve(err ? '' : out));
 });
 
 async function steamRunningAppId() {
@@ -13,21 +13,14 @@ async function steamRunningAppId() {
   return m ? String(parseInt(m[1], 16)) : '0';
 }
 
-async function processPaths() {
-  const out = await run('powershell', ['-NoProfile', '-NonInteractive', '-Command', 'Get-Process | Where-Object Path | ForEach-Object Path']);
-  return out.split(/\r?\n/).map((s) => s.trim().toLowerCase()).filter(Boolean);
-}
-
 // Returns an async () => boolean for the game, or null when there is no way to tell.
 function detector(game) {
   if (game.source === 'steam') {
     const appid = game.id.split(':')[1];
     return async () => (await steamRunningAppId()) === appid;
   }
-  if (game.installDir) {
-    const dir = path.resolve(game.installDir).toLowerCase().replace(/[\\/]*$/, path.sep);
-    return async () => (await processPaths()).some((p) => p.startsWith(dir));
-  }
+  // The helper reads the path of processes that Get-Process may not (e.g. running as administrator), and is faster.
+  if (game.installDir) return async () => Number(await helper(game, 'count')) > 0;
   return null;
 }
 
@@ -55,13 +48,16 @@ const HELPER = path.join(__dirname, 'native', 'glhelper.exe').replace('app.asar'
 const helper = async (game, ...args) => (game.installDir ? (await run(HELPER, [args[0], path.resolve(game.installDir), ...args.slice(1)])).trim() : '');
 const setMuted = (game, on) => helper(game, 'mute', on ? '1' : '0');
 const focusGame = async (game) => (await helper(game, 'focus')) === '1';
+// The game's main window: { id: its handle or null, front: whether it is in the foreground }.
+const gameWindow = async (game) => { const [id, front] = (await helper(game, 'win')).split(' '); return { id: id && id !== '0' ? id : null, front: front === '1' }; };
 const isForeground = async (game) => (await helper(game, 'isfg')) === '1';
 const hasWindow = async (game) => (await helper(game, 'haswin')) === '1';
 const getVolume = async (game) => { const v = parseInt(await helper(game, 'getvol'), 10); return Number.isFinite(v) && v >= 0 ? v : null; };
 const setVolume = (game, pct) => helper(game, 'vol', String(Math.round(pct)));
 // Pause/resume the game's processes (never for games with an anti-cheat: see glhelper AntiCheat).
 const freezeGame = async (game, on) => Number(await helper(game, 'freeze', on ? '1' : '0')) || 0;
-const hasAntiCheat = async (game) => (await helper(game, 'anticheat')) === '1';
+// Reads the whole install folder (slow on big games). No clear "0" counts as yes: pausing could get the player kicked.
+const hasAntiCheat = async (game) => (await run(HELPER, ['anticheat', path.resolve(game.installDir)], 120000)).trim() !== '0';
 const pressKey = async (combo) => { await run(HELPER, ['key', combo]); };
 // Foreground for one of our windows when Windows refuses BrowserWindow.focus() (the game had it).
 const focusWindow = async (bw) => {
@@ -69,4 +65,26 @@ const focusWindow = async (bw) => {
   return (await run(HELPER, ['fghwnd', String(b.length >= 8 ? b.readBigUInt64LE(0) : b.readUInt32LE(0))]))?.trim?.() === '1';
 };
 
-module.exports = { detector, killGame, setMuted, focusGame, isForeground, hasWindow, getVolume, setVolume, pressKey, focusWindow, freezeGame, hasAntiCheat };
+// Brings the game to the front while it starts. Its real window may come long after the first process, or
+// replace a splash or a launcher: every new main window is brought to the front once. A window that has been
+// in front is then left alone (the person may Alt+Tab away), unless our own launcher is what covers it.
+// o: { look(): gameWindow, focus(): bool, minimize(), ours(): launcher focused, active(): go on, busy(): not now, pause() }
+async function followWindow(o) {
+  let id, seen, tries = 0;
+  while (o.active()) {
+    if (!o.busy()) {
+      const w = await o.look();
+      if (!o.active()) return;
+      if (w.id !== id) { id = w.id; tries = 0; }
+      if (w.front) seen = id;
+      else if (!o.busy() && (id !== seen || o.ours()) && tries < (id ? 10 : 1)) {
+        tries++;
+        // Windows refused, or no window yet: our black screen must not stay over whatever the game shows.
+        if (!id || !(await o.focus())) { o.minimize(); if (id) await o.focus(); }
+      }
+    }
+    await o.pause();
+  }
+}
+
+module.exports = { detector, killGame, setMuted, focusGame, gameWindow, followWindow, isForeground, hasWindow, getVolume, setVolume, pressKey, focusWindow, freezeGame, hasAntiCheat };
