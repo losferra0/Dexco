@@ -7,6 +7,9 @@
 //   glhelper isfg <dir>       prints 1 when the foreground window belongs to the game
 //   glhelper getvol <dir>     prints the game's volume, 0-100 (-1: no audio session yet)
 //   glhelper vol <dir> <0-100> sets the game's volume
+//   glhelper hold <dir>       pauses the game's processes, prints how many, and resumes them when its stdin
+//                             closes: a game is never left paused, not even if Dexco crashes
+//   glhelper resume <dir>     resumes the game's processes; prints the count
 //   glhelper key <name>       presses a key such as F8 or Alt+F9 (used for Medal's hotkeys)
 //   glhelper haswin <dir>     prints 1 when the game shows a real window (a third of the screen or more):
 //                             splash and anti-cheat pop-ups (BattlEye, EAC) are smaller than that
@@ -32,7 +35,8 @@ static class Program {
         case "win": Console.Write(Win.State(pids)); return 0;
         case "isfg": Console.Write(Win.IsForeground(pids) ? 1 : 0); return 0;
         case "haswin": Console.Write(Win.HasMainWindow(pids) ? 1 : 0); return 0;
-        case "freeze": Console.Write(Freeze(pids, a.Length > 2 && a[2] == "1")); return 0;
+        case "hold": Hold(pids); return 0;
+        case "resume": Console.Write(Resume(pids)); return 0;
         case "anticheat": Console.Write(AntiCheat(a[1]) ? 1 : 0); return 0;
         case "close": Console.Write(Win.CloseAll(pids)); return 0;
         case "kill": Console.Write(Kill(pids)); return 0;
@@ -61,13 +65,27 @@ static class Program {
   }
   [DllImport("ntdll.dll")] static extern int NtSuspendProcess(IntPtr h);
   [DllImport("ntdll.dll")] static extern int NtResumeProcess(IntPtr h);
-  // Pause (or resume) every process of the game, like a console's home menu. Returns how many were changed.
-  static int Freeze(HashSet<int> pids, bool on) {
+  // Pauses every process of the game, like a console's home menu, until stdin closes.
+  static void Hold(HashSet<int> pids) {
+    var held = new List<IntPtr>(); // kept open: the same processes are resumed, even if a pid is reused
+    try {
+      foreach (var pid in pids) {
+        var h = OpenProcess(0x0800, false, pid); // PROCESS_SUSPEND_RESUME
+        if (h == IntPtr.Zero) continue; // protected (anti-cheat) or gone
+        if (NtSuspendProcess(h) == 0) held.Add(h); else CloseHandle(h);
+      }
+      Console.Write(held.Count);
+      if (held.Count > 0) Console.OpenStandardInput().Read(new byte[1], 0, 1); // returns when Dexco closes the pipe or dies
+    } finally {
+      foreach (var h in held) { NtResumeProcess(h); CloseHandle(h); }
+    }
+  }
+  static int Resume(HashSet<int> pids) {
     int n = 0;
     foreach (var pid in pids) {
       var h = OpenProcess(0x0800, false, pid); // PROCESS_SUSPEND_RESUME
-      if (h == IntPtr.Zero) continue; // protected (anti-cheat) or gone
-      if ((on ? NtSuspendProcess(h) : NtResumeProcess(h)) == 0) n++;
+      if (h == IntPtr.Zero) continue;
+      if (NtResumeProcess(h) == 0) n++;
       CloseHandle(h);
     }
     return n;

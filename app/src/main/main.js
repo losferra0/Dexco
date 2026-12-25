@@ -13,6 +13,7 @@ const { t, setLang } = require('../renderer/i18n.js');
 const medal = require('./medal');
 const epicAccount = require('./epicAccount');
 const overlay = require('./overlay');
+const { lockWindow } = require('./lockWindow');
 const gamepad = require('./gamepad');
 const { scanDir, describePermissions } = require('./community/manifest');
 const communityThemes = require('./community/themes');
@@ -267,6 +268,7 @@ function endSession(token) {
   session = null;
   keepOnTop(false);
   overlay.hide();
+  if (token) syncPause(token); // whatever ended it, nothing of the game stays paused
 }
 
 async function watch(game, token) {
@@ -380,13 +382,14 @@ function syncPause(s) {
     if (!s.frozen) {
       if (await s.antiCheat) return console.log('[game] anti-cheat trovato, il gioco non viene messo in pausa');
       if (!want()) return;
-      s.frozen = (await freezeGame(s.game, true)) > 0;
+      s.frozen = await freezeGame(s.game); // how to resume it, or null
       console.log(`[game] ${s.frozen ? 'in pausa' : 'non messo in pausa (accesso negato)'}`);
     } else {
       await gamepad.released();
       if (want()) return;
-      s.frozen = false;
-      await freezeGame(s.game, false);
+      const resume = s.frozen;
+      s.frozen = null;
+      await resume();
       console.log('[game] ripreso dalla pausa');
     }
   }).catch((e) => console.error('pause failed', e));
@@ -544,6 +547,7 @@ function createWindow() {
     autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, '..', 'preload.js') },
   });
+  lockWindow(win);
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
   win.once('ready-to-show', () => { win.show(); win.focus(); });
   win.on('closed', () => { win = null; integrations.stopAll(); }); // hidden integration pages must not keep the app alive
@@ -901,7 +905,7 @@ if (!app.requestSingleInstanceLock()) {
     globalShortcut.unregisterAll();
     localApiServer?.stop();
     integrations.stopAll();
-    if (session?.frozen) freezeGame(session.game, false); // never leave a game paused or muted behind us
+    session?.frozen?.(); // never leave a game paused or muted behind us
     if (session?.away && session.muted) setMuted(session.game, false);
   });
 }

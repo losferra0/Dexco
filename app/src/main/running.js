@@ -1,6 +1,6 @@
 // Tells whether a game is running. Steam reports its running app in the registry;
 // for the other stores we look for a process whose exe lives in the game's install folder.
-const { execFile } = require('child_process');
+const { execFile, spawn } = require('child_process');
 const path = require('path');
 
 const run = (cmd, args, timeout = 8000) => new Promise((resolve) => {
@@ -54,8 +54,24 @@ const isForeground = async (game) => (await helper(game, 'isfg')) === '1';
 const hasWindow = async (game) => (await helper(game, 'haswin')) === '1';
 const getVolume = async (game) => { const v = parseInt(await helper(game, 'getvol'), 10); return Number.isFinite(v) && v >= 0 ? v : null; };
 const setVolume = (game, pct) => helper(game, 'vol', String(Math.round(pct)));
-// Pause/resume the game's processes (never for games with an anti-cheat: see glhelper AntiCheat).
-const freezeGame = async (game, on) => Number(await helper(game, 'freeze', on ? '1' : '0')) || 0;
+// Pauses the game's processes (never for games with an anti-cheat: see glhelper AntiCheat). Returns the
+// function that resumes them, or null when none could be paused. The helper stays alive while the game is
+// paused and resumes it when its stdin closes: on our request, or because Dexco crashed or was killed.
+async function freezeGame(game) {
+  // detached: libuv puts other children in a job that Windows kills together with Dexco.
+  const child = spawn(HELPER, ['hold', path.resolve(game.installDir)], { detached: true, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+  const gone = new Promise((r) => { child.on('error', () => r(null)); child.on('exit', r); });
+  child.stdin.on('error', () => { /* already gone */ });
+  const resume = async () => {
+    child.stdin.end();
+    // The helper did not do it (stuck, or killed by someone else): resume the game from here.
+    if (await Promise.race([gone, wait(3000)]) !== 0) { child.kill(); await helper(game, 'resume'); }
+  };
+  const held = await Promise.race([new Promise((r) => child.stdout.once('data', (d) => r(Number(d) || 0))), gone.then(() => 0), wait(8000).then(() => 0)]);
+  if (held > 0) return resume;
+  await resume();
+  return null;
+}
 // Reads the whole install folder (slow on big games). No clear "0" counts as yes: pausing could get the player kicked.
 const hasAntiCheat = async (game) => (await run(HELPER, ['anticheat', path.resolve(game.installDir)], 120000)).trim() !== '0';
 const pressKey = async (combo) => { await run(HELPER, ['key', combo]); };
