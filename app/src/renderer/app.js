@@ -137,7 +137,7 @@ function showHero(g, animate) {
 function showLibHero() {
   homeBg(null);
   $('hero-title').dataset.want = ''; $('hero-title').textContent = t('Libreria');
-  const s = el('span', null, ' giochi'); s.prepend(el('b', null, String(libPool().length)));
+  const s = el('span', null, ' ' + t('giochi')); s.prepend(el('b', null, String(libPool().length)));
   $('hero-stats').replaceChildren(s);
   bump($('hero'), true);
 }

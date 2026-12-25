@@ -51,7 +51,7 @@ function parseBinaryVdf(buf, start, keyOf) {
 }
 
 // Games the account owns but hasn't installed: app ids from the licensed packages (packageinfo.vdf,
-// package 0 is Steam's own bundle of tools), names and types from appinfo.vdf (format v29).
+// package 0 is Steam's own bundle of tools), names and types from the appinfo cache.
 // shortcut: packageinfo may keep packages from expired free weekends; Steam's license list is encrypted.
 function ownedGames(root) {
   const pk = fs.readFileSync(path.join(root, 'appcache', 'packageinfo.vdf'));
@@ -62,7 +62,48 @@ function ownedGames(root) {
     const [o, end] = parseBinaryVdf(pk, i + 32); i = end; // sha1 (20), change number (4), PICS token (8)
     if (id !== 0) for (const a of Object.values(Object.values(o)[0]?.appids || {})) owned.add(String(a));
   }
-  const ai = fs.readFileSync(path.join(root, 'appcache', 'appinfo.vdf'));
+  return ownedNames(root, owned);
+}
+
+const gameName = (vdf) => { const c = vdf.appinfo?.common; return c && /^game$/i.test(c.type) && c.name; };
+
+// Steam clients from November 2026 (format v42) convert appcache/appinfo.vdf into appcache/appinfo/appinfo_00..ff.vdf
+// and delete it: while the single file is there, it is the current one.
+function ownedNames(root, owned) {
+  const file = path.join(root, 'appcache', 'appinfo.vdf');
+  if (exists(file)) return singleAppinfo(fs.readFileSync(file), owned);
+  const dir = path.join(root, 'appcache', 'appinfo');
+  const out = [];
+  for (const f of fs.readdirSync(dir)) {
+    if (!/^appinfo_[0-9a-f]{2}\.vdf$/i.test(f)) continue;
+    // One shard being rewritten by Steam must not hide the games of the others.
+    try { out.push(...shardAppinfo(fs.readFileSync(path.join(dir, f)), owned)); } catch (e) { console.error(`[steam] ${f}:`, e.message); }
+  }
+  return out;
+}
+
+// One v42 shard: header (11 uint32), index, string table, data. Layout: github.com/xPaw/SteamAppInfo.
+function shardAppinfo(buf, owned) {
+  if (buf.readUInt32LE(0) !== 0x0756442a) throw new Error('unknown appinfo version');
+  const count = buf.readUInt32LE(16), strStart = 44 + buf.readUInt32LE(20);
+  const data = strStart + buf.readUInt32LE(28);
+  const strs = buf.toString('utf8', strStart, data).split('\0');
+  const out = [];
+  let i = 44;
+  for (let n = 0; n < count; n++) {
+    const id = String(buf.readUInt32LE(i));
+    if (owned.has(id)) {
+      const name = gameName(parseBinaryVdf(buf, data + buf.readUInt32LE(i + 4) + 20, (x) => strs[x])[0]); // 20: sha1
+      if (name) out.push({ appid: id, name });
+    }
+    i += 16 + buf.readUInt32LE(i + 12); // entry: id, data offset, data size, size of the rest
+  }
+  if (i !== strStart) throw new Error('unexpected appinfo index');
+  return out;
+}
+
+// The single appinfo.vdf of older clients (magic ...29).
+function singleAppinfo(ai, owned) {
   if (ai.readUInt32LE(0) !== 0x07564429) return []; // other versions: unknown layout
   const off = Number(ai.readBigInt64LE(8)), strs = [];
   for (let n = ai.readUInt32LE(off), k = off + 4; strs.length < n;) { const e = ai.indexOf(0, k); strs.push(ai.toString('utf8', k, e)); k = e + 1; }
@@ -72,8 +113,8 @@ function ownedGames(root) {
     if (id === 0) break;
     const next = i + 8 + ai.readUInt32LE(i + 4);
     if (owned.has(String(id))) {
-      const c = parseBinaryVdf(ai, i + 68, (x) => strs[x])[0].appinfo?.common; // header: state, updated, token, sha1, change, sha1
-      if (c && /^game$/i.test(c.type) && c.name) out.push({ appid: String(id), name: c.name });
+      const name = gameName(parseBinaryVdf(ai, i + 68, (x) => strs[x])[0]); // header: state, updated, token, sha1, change, sha1
+      if (name) out.push({ appid: String(id), name });
     }
     i = next;
   }
@@ -253,5 +294,5 @@ module.exports = {
   scan,
   details,
   watchPaths: root ? [...libraries(), ...(localConfigDir ? [localConfigDir] : [])] : [],
-  _test: { parseVdf, parseBinaryVdf },
+  _test: { parseVdf, parseBinaryVdf, ownedGames },
 };

@@ -45,6 +45,8 @@ const DICT = {
   '▶ Installa / Gioca': ['▶ Install / Play', '▶ Installieren / Spielen', '▶ Installer / Jouer'],
   'Libreria': ['Library', 'Bibliothek', 'Bibliothèque'],
   '{n} giochi': ['{n} games', '{n} Spiele', '{n} jeux'],
+  'giochi': ['games', 'Spiele', 'jeux'],
+  'Accedi a Epic Games': ['Sign in to Epic Games', 'Bei Epic Games anmelden', 'Se connecter à Epic Games'],
   '1 gioco': ['1 game', '1 Spiel', '1 jeu'],
   'Nessun gioco trovato… Installa giochi da Steam, Epic, EA, Ubisoft o Xbox, poi premi Aggiorna.': ['No games found… Install games from Steam, Epic, EA, Ubisoft or Xbox, then press Refresh.', 'Keine Spiele gefunden… Installiere Spiele über Steam, Epic, EA, Ubisoft oder Xbox und drücke dann Aktualisieren.', 'Aucun jeu trouvé… Installe des jeux depuis Steam, Epic, EA, Ubisoft ou Xbox, puis appuie sur Actualiser.'],
   'Non installato': ['Not installed', 'Nicht installiert', 'Non installé'],
