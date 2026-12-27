@@ -1,11 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 – 2026-12-27
 
 - **Marketplace** (Settings › Marketplace): optional features made by Dexco, marked as verified. Install only the ones you want, and remove them at any time.
-- **Clip**, the first one: saves the last 30 seconds, 1 minute or 2 minutes of play with Alt+F8 or from the overlay, with the game, Discord and your microphone on separate audio tracks.
+- **Clip**, new: saves the last 30 seconds, 1 minute or 2 minutes of play with Alt+F8 or from the overlay, with the game, Discord and your microphone on separate audio tracks.
 - **A Clip tab on every game's page**: watch your clips, shorten them from the start or the end, choose which audio tracks to keep, and save a copy.
-- Clip replaces the Medal hotkeys. Clips you made with Medal are still listed, and are never changed. The overlay's clips and the clip screensaver now need Clip installed.
+- **Medal, Break reminder, Desktop without the controller and Epic achievements** are now optional features too. If you update from an earlier version, the ones you were using stay on. On a new install they start off.
+- Removing Epic achievements also signs you out of Epic, and Dexco stops contacting Epic.
+- New animations: a clip opens out of its tile and goes back into it, and the Marketplace shows where a feature's options are once it's installed. "Reduced" animations are respected.
 - The logo is now centered, with the same margin on both sides.
 
 ## 0.4.1 – 2026-12-27
