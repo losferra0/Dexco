@@ -61,7 +61,7 @@ async function clipOpen(m) {
   const token = ++cl.token;
   Object.assign(cl, { cur: m, tracks: null, on: {}, sound: {}, gains: {}, keys: [], a: 0, b: 0, len: 0, f: 0, busy: false });
   if (topView() !== 'clip') st.stack.push('clip');
-  sfx('ok');
+  sfx('open');
   $('clip').hidden = false;
   $('clip-when').textContent = `${st.cur.title} · ${new Date(m.time).toLocaleString(locale(), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}`;
   const shot = m.type === 'shot';
@@ -127,7 +127,7 @@ async function clipClose() {
   if (cl.busy) return;
   cl.token++;
   const token = cl.token, media = cvid.hidden ? $('clip-img') : cvid;
-  sfx('back');
+  sfx('close');
   cvid.pause(); soundStop();
   st.stack.pop(); // the page under it takes the input at once
   clipFocus(cl.i, true);
@@ -196,7 +196,7 @@ function clipTrim(side, to) {
   clipDraw();
 }
 function clipStep(side, dir) {
-  sfx('move');
+  sfx('step');
   if (side === 'b') return clipTrim('b', dir < 0 && cl.b === cl.len ? Math.ceil(cl.len * 2 - 1.01) / 2 : cl.b + dir / 2);
   const i = cl.keys.indexOf(cl.a);
   clipTrim('a', cl.keys[clamp(i + dir, cl.keys.length)]);
@@ -244,6 +244,7 @@ async function clipSave() {
   try { url = await L.clipsCopy(cl.cur.url, new Uint8Array(await new Blob(await clipFile()).arrayBuffer())); } catch (e) { console.error('[clip] save', e); }
   cl.busy = false;
   if (!url) { sfx('error'); $('clip-note').textContent = t('Salvataggio non riuscito'); return; }
+  sfx('clip');
   $('clip-note').textContent = t('Copia salvata: l’originale è rimasto com’era.');
   cl.i = 0;
   await clipsLoad(st.cur);
@@ -259,7 +260,7 @@ async function clipDelete() {
   const ok = await L.clipsTrash(url).catch(() => false);
   cl.busy = false;
   await clipClose();
-  if (!ok) toast(t('Impossibile eliminare la clip'));
+  if (ok) sfx('trash'); else toast(t('Impossibile eliminare la clip'));
   await clipsLoad(st.cur);
 }
 
@@ -274,8 +275,8 @@ function clipControl(i, quiet) {
 }
 function clipRun(b) {
   const what = b.dataset.c;
-  if (what === 'play' || what === 'a' || what === 'b') clipPlay();
-  else if (what === 'track') { sfx('tab'); cl.on[b.dataset.n] = !cl.on[b.dataset.n]; clipDraw(); }
+  if (what === 'play' || what === 'a' || what === 'b') { sfx('ok'); clipPlay(); }
+  else if (what === 'track') { cl.on[b.dataset.n] = !cl.on[b.dataset.n]; sfx(cl.on[b.dataset.n] ? 'on' : 'off'); clipDraw(); }
   else if (what === 'save') clipSave();
   else if (what === 'del') clipDelete();
   else if (what === 'close') clipClose();
@@ -317,7 +318,7 @@ async function featureSet(f, on) {
   if (!on && !await ask(t('Togliere {name}?', { name: t(f.name) }), t(f.leave || 'Dexco smette di usarla subito. I file che hai già salvato restano dove sono.'), t('Togli'))) return;
   const row = sset.row;
   try { st.features = await L.featureSet(f.id, on); } catch { toast(t('Impossibile salvare le impostazioni')); return; }
-  sfx(on ? 'ok' : 'back');
+  sfx(on ? 'install' : 'trash');
   if (f.id === 'epic') st.epic = on ? await L.epicStatus().catch(() => null) : null;
   if (f.theme && on) await save({ theme: 'community', communityTheme: f.id }); // installed to be seen: put it on
   else if (f.theme && st.settings.communityTheme === f.id) await save({ communityTheme: null, ...(st.settings.theme === 'community' ? { theme: 'game' } : {}) });

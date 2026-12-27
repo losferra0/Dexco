@@ -42,7 +42,7 @@ const clamp = (i, n) => Math.max(0, Math.min(n - 1, i));
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 function bgUrl(u) { return `url("${u.replace(/\\/g, '/').replace(/"/g, '%22')}")`; }
 let toastT;
-function toast(msg) { sfx('error'); const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 4500); }
+function toast(msg, sound = 'error') { sfx(sound); const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 4500); }
 
 // ---------- data ----------
 // Home: installed games (all owned ones only if the setting says so). Library: every owned game, filterable.
@@ -369,7 +369,7 @@ async function openView(view) {
   if (st.busy) return;
   const under = $(VIEW_EL[topView()]), page = $(VIEW_EL[view]);
   st.stack.push(view);
-  sfx('ok');
+  sfx('open');
   page.hidden = false;
   st.busy = true;
   (await transition(page, under, true))();
@@ -379,7 +379,7 @@ async function openView(view) {
 async function back() {
   if (st.busy || st.launching || st.stack.length < 2) return;
   if (topView() === 'settings') return closeSettings();
-  sfx('back');
+  sfx('close');
   const view = st.stack.pop();
   if (view === 'panel') { L.panelHide?.(); st.panel = null; } // a native view: it can't take part in the animation
   const page = $(VIEW_EL[view]), under = $(VIEW_EL[topView()]);
@@ -487,7 +487,7 @@ async function toggleFav() {
   const favs = new Set(st.settings.favorites || []);
   if (favs.has(g.id)) favs.delete(g.id); else favs.add(g.id);
   st.settings.favorites = [...favs];
-  sfx(favs.has(g.id) ? 'ok' : 'back');
+  sfx(favs.has(g.id) ? 'fav' : 'off');
   favLabel();
   $('detail-fav').classList.add('pop'); setTimeout(() => $('detail-fav').classList.remove('pop'), 250);
   try { st.settings = await L.setSettings({ favorites: st.settings.favorites }); } catch { toast(t('Impossibile salvare i preferiti')); }
@@ -512,7 +512,7 @@ function ask(title, text, yes, fields, safe) { // safe: the yes button isn't a w
   $('ask-yes').textContent = yes;
   $('ask-yes').className = safe ? 'go' : 'danger';
   $('ask').hidden = false;
-  sfx('ok');
+  sfx('ask');
   return new Promise((resolve) => { st.ask = { resolve, i: 0 }; askFocus(0); $('ask-fields').querySelector('input')?.focus(); });
 }
 function askFocus(i) {
@@ -527,7 +527,7 @@ function answer(yes) {
   if (!a) return;
   st.ask = null;
   $('ask').hidden = true;
-  if (!yes) sfx('back');
+  sfx(yes ? 'ok' : 'back');
   const inputs = [...$('ask-fields').querySelectorAll('input')];
   a.resolve(yes && inputs.length ? inputs.map((i) => i.value) : yes);
 }
@@ -597,7 +597,7 @@ L.onGameState?.(({ id, state }) => {
   }
   if (state === 'stuck') { toast(t('{game} non si lascia chiudere: chiudilo dal gioco.', { game: g?.title || t('Il gioco') })); return; }
   if ((state === 'closed' || state === 'exited') && st.cur?.id === id) clipsLoad(st.cur); // clips made while playing
-  if (state === 'closed') { nowPlaying(null); toast(t('{game} è stato chiuso.', { game: g?.title || t('Il gioco') })); return; }
+  if (state === 'closed') { nowPlaying(null); toast(t('{game} è stato chiuso.', { game: g?.title || t('Il gioco') }), 'close'); return; }
   if (state === 'running' && st.playing?.id === id) { nowPlaying(null); st.launching = id; } // resumed
   if (id !== st.launching) return;
   if (state === 'running') { $('launching').hidden = true; body.classList.add('ingame'); }
@@ -621,6 +621,7 @@ function stamp() { $('status').textContent = t('Aggiornato alle {time}', { time:
 // Search lives in the library header.
 function openSearch(initial) {
   const s = $('search');
+  sfx('ok');
   s.hidden = false; st.searching = true;
   if (initial != null) s.value = initial;
   s.focus();
@@ -706,7 +707,7 @@ function settingCats() {
         set: (on) => save({ hiddenStores: on ? (s.hiddenStores || []).filter((x) => x !== k) : [...(s.hiddenStores || []), k] }) })),
       { type: 'action', label: t('Aggiungi un gioco'), desc: t('Scegli il file .exe di un gioco che Dexco non trova da solo. Se si avvia con un comando, scrivi anche gli argomenti.'), btn: t('Aggiungi'), run: addManualGame },
       ...st.games.filter((g) => g.source === 'manual').map((g) => ({ type: 'action', label: g.title, desc: [g.launch.target, ...(g.launch.args || [])].join(' '), btn: t('Rimuovi'), danger: true,
-        run: async () => { await L.manualRemove(g.id); toast(t('{game} rimosso dalla libreria.', { game: g.title })); drawSettings(); } })),
+        run: async () => { await L.manualRemove(g.id); toast(t('{game} rimosso dalla libreria.', { game: g.title }), 'trash'); drawSettings(); } })),
     ] },
     { id: 'ingame', label: t('In gioco'), rows: () => [
       { type: 'info', label: t('Menu in gioco'), desc: t('Apre l’overlay sopra al gioco.'), value: t('Alt+Maiusc+G · tasto Xbox') },
@@ -744,7 +745,7 @@ function settingCats() {
       { type: 'action', label: t('Prova notifica dentro al gioco'), desc: t('Avvia il gioco (es. Red Dead Redemption 2), torna qui, premi Prova e rientra nel gioco: dopo 10 secondi arriva un obiettivo di prova sopra al gioco.'), btn: t('Prova tra 10 s'), run: () => L.previewNotify(st.playing?.id || byId(st.focusId)?.id, 10000) },
     ] },
     { id: 'sound', label: t('Suoni'), rows: () => [
-      { type: 'toggle', label: t('Suoni dell’interfaccia'), desc: t('Avvio, movimento, conferma, notifiche.'), on: local('sounds', '1') !== '0', set: (v) => { localStorage.setItem('sounds', v ? '1' : '0'); sfx('ok'); drawSettings(); } },
+      { type: 'toggle', label: t('Suoni dell’interfaccia'), desc: t('Avvio, movimento, conferma, notifiche.'), on: local('sounds', '1') !== '0', set: (v) => { localStorage.setItem('sounds', v ? '1' : '0'); if (v) sfx('on'); drawSettings(); } },
       { type: 'choice', label: t('Volume suoni'), value: Number(local('soundVolume', 100)), options: [25, 50, 75, 100].map((v) => [v, `${v}%`]),
         set: (v) => { localStorage.setItem('soundVolume', String(v)); sfx('ok'); drawSettings(); } },
     ] },
@@ -772,7 +773,7 @@ async function addManualGame() {
   if (!p) return;
   const r = await ask(t('Aggiungi un gioco'), p.exe, t('Aggiungi'), [{ label: t('Nome'), value: p.title }, { label: t('Argomenti (facoltativi)') }]);
   if (!r) return;
-  if (await L.manualAdd(r[0], r[1])) { toast(t('{game} aggiunto alla libreria.', { game: r[0].trim() })); drawSettings(); }
+  if (await L.manualAdd(r[0], r[1])) { toast(t('{game} aggiunto alla libreria.', { game: r[0].trim() }), 'install'); drawSettings(); }
   else toast(t('Scrivi un nome per il gioco.'));
 }
 // Settings › Community: folders, themes, integrations (with consent), the local endpoint, the guide.
@@ -840,7 +841,7 @@ async function integrationOff(i) {
 async function epicLogin() {
   try {
     const r = await L.epicLogin();
-    if (r) { st.epic = r; toast(t('Collegato come {name}: ora vedi gli obiettivi Epic.', { name: r.displayName })); }
+    if (r) { st.epic = r; toast(t('Collegato come {name}: ora vedi gli obiettivi Epic.', { name: r.displayName }), 'install'); }
   } catch (e) { toast(t('Accesso a Epic non riuscito: {error}', { error: String(e?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '') })); }
   drawSettings();
 }
@@ -899,7 +900,7 @@ function drawSettings() {
     if (r.desc) t.append(el('small', null, r.desc));
     if (r.where) t.append(el('small', 'where', r.where));
     b.append(t, control(r));
-    b.onclick = (e) => { sset.row = i; sset.pane = 'rows'; const d = e.target.closest('[data-d]')?.dataset.d; const sw = e.target.closest('[data-v]')?.dataset.v; if (sw != null && r.type === 'color') { sfx('tab'); r.set(sw); } else rowAct(r, d ? Number(d) : undefined); };
+    b.onclick = (e) => { sset.row = i; sset.pane = 'rows'; const d = e.target.closest('[data-d]')?.dataset.d; const sw = e.target.closest('[data-v]')?.dataset.v; if (sw != null && r.type === 'color') { sfx('step'); r.set(sw); } else rowAct(r, d ? Number(d) : undefined); };
     b.onmouseenter = () => { if (body.dataset.input === 'mouse') { sset.row = i; sset.pane = 'rows'; markSettings(); } };
     return b;
   }));
@@ -925,11 +926,11 @@ function control(r) {
 // ok (dir undefined) or left/right (dir -1/1) on a row.
 function rowAct(r, dir) {
   if (!r) return;
-  if (r.type === 'toggle') { sfx('tab'); r.set(dir == null ? !r.on : dir > 0); }
+  if (r.type === 'toggle') { const on = dir == null ? !r.on : dir > 0; sfx(on ? 'on' : 'off'); r.set(on); }
   else if (r.type === 'choice' || r.type === 'color') {
     const keys = r.type === 'color' ? r.options.map(([k]) => k) : r.options.map(([v]) => v);
     const i = keys.indexOf(r.value);
-    sfx('tab');
+    sfx('step');
     r.set(keys[(Math.max(0, i) + (dir ?? 1) + keys.length) % keys.length]);
   } else if (r.type === 'action' && dir == null) { sfx('ok'); r.run(); }
 }
@@ -959,20 +960,20 @@ function settingsAct(a) {
 async function openSettings() {
   if (topView() === 'settings' || st.busy) return;
   if (st.searching) closeSearch(false);
-  sfx('ok');
+  sfx('open');
   st.stack.push('settings'); sset.row = 0; sset.pane = 'rows'; $('settings').hidden = false;
   drawSettings();
   try { st.settings = await L.getSettings(); st.epic = hasFeature('epic') ? await L.epicStatus() : null; drawSettings(); } catch { /* keep defaults shown */ }
   loadCommunity();
 }
 function closeSettings() {
-  sfx('back');
+  sfx('close');
   $('settings').hidden = true; st.stack.pop();
   if (topView() === 'main') homeFocus(st.hIdx); else if (topView() === 'library') libFocus(st.lIdx); else showSection(det.sec);
 }
 $('settings-btn').onclick = openSettings;
 $('set-close').onclick = closeSettings;
-for (const b of document.querySelectorAll('#winctl button')) b.onclick = () => L.win?.(b.dataset.w);
+for (const b of document.querySelectorAll('#winctl button')) b.onclick = () => { sfx('ok'); L.win?.(b.dataset.w); };
 $('settings').onclick = (e) => { if (e.target === $('settings')) closeSettings(); };
 
 // ---------- input dispatch ----------
@@ -1009,7 +1010,7 @@ function act(a) {
   }
   if (v === 'library') {
     if (st.searching) {
-      if (a === 'back') closeSearch(true); else if (a === 'down' || a === 'ok') closeSearch(false);
+      if (a === 'back') { sfx('back'); closeSearch(true); } else if (a === 'down' || a === 'ok') closeSearch(false);
       return;
     }
     const c = cols();
@@ -1024,7 +1025,7 @@ function act(a) {
     else if (a === 'up' || a === 'down') libFocus(st.lIdx + (a === 'up' ? -c : c));
     else if (a === 'ok') openDetail(st.lib[st.lIdx]);
     else if (a === 'search') openSearch();
-    else if (a === 'back') { if (st.query) closeSearch(true); else back(); }
+    else if (a === 'back') { if (st.query) { sfx('back'); closeSearch(true); } else back(); }
     return;
   }
   // main: up reaches the panel buttons in the header (when there are any), down goes back to the row
@@ -1157,7 +1158,7 @@ async function intro() {
   ['.c1', '.c2', '.c3'].forEach((s, i) => go(q(s), [{ transform: 'translateX(100%)' }, { transform: 'none' }], { duration: 650, delay: 300 + i * 130 }));
   go(q('.i-shine'), [{ transform: 'translateX(-100%)' }, { transform: 'translateX(100%)' }], { duration: 750, delay: 1050, easing: 'ease-in-out' });
   [...q('.i-word').children].forEach((c, i) => go(c, [{ opacity: 0, transform: 'translateY(.8rem)', filter: 'blur(6px)' }, { opacity: 1, transform: 'none', filter: 'blur(0)' }], { duration: 500, delay: 1000 + i * 35 }));
-  setTimeout(() => sfx('boot'), 450);
+  setTimeout(() => sfx('boot'), 300); // the covers start sliding: the recording follows their rhythm
   await new Promise((r) => setTimeout(r, 2500));
   // Out: the logo comes towards you and everything fades onto home.
   $('row').classList.add('enter');
@@ -1190,7 +1191,7 @@ function padSleep() { if (reduced || st.intro) return; asleep = true; shutters(f
 async function padWake() {
   if (waking || st.intro) return;
   asleep = false;
-  sfx('ok');
+  sfx('wake');
   if (reduced) { $('wake').hidden = true; return; }
   waking = true;
   await shutters(true);
@@ -1309,6 +1310,6 @@ L.onUpdate?.(async (type, d) => {
     const text = t('Dexco {v} è pronto. Novità:', { v: d.version }) + '\n\n' + notes;
     if (await ask(t('Aggiornamento disponibile'), text, t('Aggiorna ora e riavvia'))) L.updateInstall();
   } else if (type === 'progress') $('status').textContent = t('Scaricamento aggiornamento… {p}%', { p: d });
-  else if (upd.manual) toast(type === 'none' ? t('Dexco è aggiornato.') : t('Controllo aggiornamenti non riuscito.'));
+  else if (upd.manual) toast(type === 'none' ? t('Dexco è aggiornato.') : t('Controllo aggiornamenti non riuscito.'), type === 'none' ? 'ok' : 'error');
   if (type !== 'progress') upd.manual = false;
 });

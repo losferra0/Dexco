@@ -59,7 +59,7 @@ function open(info) {
   o.view = 'menu';
   focusItem(0, true);
   requestAnimationFrame(() => body.classList.add('on'));
-  sfx('ok');
+  sfx('open');
 }
 function session() {
   if (!o.info) return;
@@ -72,7 +72,7 @@ function session() {
 function close() {
   if (o.closing) return;
   o.closing = true;
-  sfx('back');
+  sfx('close');
   body.classList.remove('on');
   L.panelHide?.(); // native view: gone at once, their cards dematerialize
   hideSide($('ach'), true); hideSide($('media'), true); hideSide($('pn'), true); $('confirm').hidden = true;
@@ -105,7 +105,7 @@ function choose(act, id) {
     return act === 'ach' ? showAch() : act === 'media' ? showMedia() : showPanel(id);
   }
   if (act === 'volume') return;
-  if (act === 'close') { sfx('ok'); o.view = 'confirm'; $('c-title').textContent = t('Chiudere {game}?', { game: o.info.title }); $('confirm').hidden = false; focusBtn(0, true); }
+  if (act === 'close') { sfx('ask'); o.view = 'confirm'; $('c-title').textContent = t('Chiudere {game}?', { game: o.info.title }); $('confirm').hidden = false; focusBtn(0, true); }
 }
 
 // Integration panels: one menu item each (after Media), with its unread badge; the page opens in a card
@@ -136,7 +136,7 @@ function panelItems(list) {
 function showPanel(id) {
   const p = o.panels.find((x) => x.id === id);
   if (!p) return;
-  sfx('ok');
+  sfx('open');
   o.view = 'panel'; o.panel = id;
   $('pn-title').textContent = p.title;
   showSide($('pn'));
@@ -146,12 +146,12 @@ function showPanel(id) {
     L.panelShow?.(id, { x: r.left, y: r.top, width: r.width, height: r.height });
   }, 430);
 }
-function closePanel() { sfx('back'); L.panelHide?.(); hideSide($('pn')); o.view = 'menu'; o.panel = null; focusItem(o.i, true); }
+function closePanel() { sfx('close'); L.panelHide?.(); hideSide($('pn')); o.view = 'menu'; o.panel = null; focusItem(o.i, true); }
 L.onPanels?.(panelItems);
 L.panelsStatus?.().then(panelItems, () => {});
 
 async function showAch() {
-  sfx('ok');
+  sfx('open');
   o.view = 'ach';
   showSide($('ach'));
   $('o-ach-list').replaceChildren(el('p', 'empty', t('Caricamento obiettivi…')));
@@ -181,7 +181,7 @@ function changeVol(d) {
   if (o.vol == null) return;
   const v = Math.max(0, Math.min(100, Math.round((o.vol + d) / 10) * 10));
   if (v === o.vol) return;
-  sfx('move');
+  sfx('step');
   showVol(v);
   L.setVolume(v);
 }
@@ -231,7 +231,7 @@ async function capture(kind) {
   if (ok) showMedia(); else note(t('Salvataggio non riuscito'));
 }
 function view(tile) {
-  sfx('ok');
+  sfx('open');
   const v = $('viewer');
   let m;
   if (tile.dataset.type === 'clip') { m = el('video'); m.src = tile.dataset.url; m.controls = true; m.autoplay = true; }
@@ -240,7 +240,7 @@ function view(tile) {
   v.hidden = false;
   o.view = 'viewer';
 }
-function closeViewer() { sfx('back'); $('viewer').hidden = true; $('viewer').replaceChildren(); o.view = 'media'; }
+function closeViewer() { sfx('close'); $('viewer').hidden = true; $('viewer').replaceChildren(); o.view = 'media'; }
 $('m-actions').addEventListener('click', (e) => { const b = e.target.closest('.mbtn'); if (b) capture(b.dataset.cap); });
 $('viewer').addEventListener('click', (e) => { if (e.target === $('viewer')) closeViewer(); });
 
@@ -253,7 +253,7 @@ function focusAch(i, quiet) {
   list.forEach((x, k) => x.classList.toggle('focus', k === i));
   list[i].scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
-function closeMedia() { sfx('back'); hideSide($('media')); o.view = 'menu'; focusItem(o.i, true); }
+function closeMedia() { sfx('close'); hideSide($('media')); o.view = 'menu'; focusItem(o.i, true); }
 function focusBtn(i, quiet) {
   const list = btns();
   i = clamp(i, list.length);
@@ -290,7 +290,7 @@ function act(a) {
     if (a === 'back' || a === 'left') closePanel(); // pad only: the keyboard is the page's
   } else if (o.view === 'ach') {
     if (a === 'up' || a === 'down') focusAch(o.a + (a === 'up' ? -1 : 1));
-    else if (a === 'back' || a === 'left') { sfx('back'); hideSide($('ach')); o.view = 'menu'; focusItem(o.i, true); }
+    else if (a === 'back' || a === 'left') { sfx('close'); hideSide($('ach')); o.view = 'menu'; focusItem(o.i, true); }
   } else {
     const cur = focused()?.dataset.act;
     if (a === 'up' || a === 'down') focusItem(o.i + (a === 'up' ? -1 : 1));

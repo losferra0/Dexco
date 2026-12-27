@@ -114,7 +114,7 @@ async function capture(kind) {
   let ok = false;
   try { if (data) { await write(folder(r.game.title), `${path.basename(folder(r.game.title))} ${stamp()}`, kind === 'shot' ? '.png' : '.mp4', data); ok = true; } } catch (e) { console.error('[clip] save', e); }
   console.log(`[clip] ${kind} ${ok ? 'saved' : 'not saved'}: ${r.game.title}`);
-  ctx.notify(r.game, { kind: 'clip', label: t('Clip'), title: t(!ok ? 'Salvataggio non riuscito' : kind === 'shot' ? 'Screenshot salvato' : 'Clip salvata'), text: r.game.title });
+  ctx.notify(r.game, { kind: 'clip', label: t('Clip'), title: t(!ok ? 'Salvataggio non riuscito' : kind === 'shot' ? 'Screenshot salvato' : 'Clip salvata'), text: r.game.title, sound: ok ? kind : 'error' });
   return ok;
 }
 function done(data) { const a = asked; asked = null; a?.resolve(data); }
