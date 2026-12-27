@@ -63,7 +63,7 @@ async function next() {
   const stack = document.getElementById('stack');
   stack.dataset.pos = n.pos || 'tr';
   stack.append(c);
-  sfx(n.kind === 'ach' ? 'unlock' : n.kind === 'integration' ? 'message' : 'remind');
+  sfx(n.sound || (n.kind === 'ach' ? 'unlock' : n.kind === 'integration' ? 'message' : 'remind'));
   await new Promise((r) => setTimeout(r, dur(n)));
   c.classList.add('out');
   await new Promise((r) => setTimeout(r, 400));

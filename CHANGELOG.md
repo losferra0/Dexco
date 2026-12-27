@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **New sounds, all from real recordings**: keys, switches, paper, wood, glass and bells take the place of the old electronic tones. Each action has its own: moving, pressing, going back, opening and closing a page, a switch turned on or off, a value changed, favorites, a question, an error, a clip or a screenshot saved, something installed or deleted. Moving through a list never repeats the same click twice in a row.
+- The start-up and game launch sounds now follow their animations.
+- Good news (a game added, Dexco up to date) no longer plays the error sound.
+
 ## 0.5.1 – 2026-12-27
 
 - **Dexco 3D**, a new theme in the Marketplace: black and red, with raised buttons lit like the logo, in the launcher, the in-game menu and the notifications. Installing it puts it on; Settings › Appearance changes it back. Without it Dexco looks the same as before.
