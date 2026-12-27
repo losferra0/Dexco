@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.2 – 2026-12-27
 
 - **New sounds**, made for Dexco: soft, airy tones that all belong to one family. A tiny tick when you move, a fuller, warm sound when you confirm, and a sound of its own for each action: going back, opening and closing a page, a switch turned on or off, a value changed, favorites, a question, an error, a clip or a screenshot saved, something installed or deleted, achievements, messages and reminders.
 - The start-up and game launch sounds now follow their animations.
