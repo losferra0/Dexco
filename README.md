@@ -26,6 +26,7 @@ press the Xbox button, and get an in-game menu, as you would on a real console.
 - Every screen works with an Xbox, PlayStation or Switch controller, as well as keyboard and mouse. On-screen button hints match the controller you're using.
 - Opens full screen and starts with Windows if you want, like turning on a console.
 - A start-up animation plays when Dexco opens.
+- Put the controller on its dock (or turn it off) and Dexco makes way for the Windows desktop; pick it up and Dexco comes back, ready to play. You can turn this off in Settings › Controller.
 - Shows your Medal clips of the selected game as a screensaver after 10 minutes idle.
 - Interface sounds, interface size, animations and themes are all adjustable.
 

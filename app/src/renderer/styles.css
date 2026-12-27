@@ -318,6 +318,14 @@ body.saving #home, body.saving .page, body.saving #winctl { opacity: 0; translat
   box-shadow: 0 1.5rem 4rem rgba(0,0,0,.5), inset 0 0 0 1px rgba(255,255,255,.06); }
 #pn-wait { color: var(--dim); }
 
+/* Pad docked / picked up: two shutters close on a line of light, and open from it */
+#wake { position: fixed; inset: 0; z-index: 99; overflow: hidden; }
+#wake[hidden] { display: none; }
+#wake i { position: absolute; left: 0; right: 0; height: 50.5%; background: #0c0908; }
+#wake .w-top { top: 0; }
+#wake .w-bot { bottom: 0; }
+#wake b { position: absolute; left: 0; right: 0; top: calc(50% - 1.5px); height: 3px; border-radius: 3px; opacity: 0; background: var(--accent); box-shadow: 0 0 1.2rem var(--accent), 0 0 4rem var(--accent); }
+
 /* Start-up animation: the logo's three cards fan out, the play mark pops, the name appears, then it opens onto home */
 #intro { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; align-content: center; gap: 2.4rem; background: #0c0908; overflow: hidden; }
 #intro[hidden] { display: none; }

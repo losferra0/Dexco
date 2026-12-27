@@ -35,20 +35,35 @@ async function released(max = 1500) {
   for (const t0 = Date.now(); anyDown && Date.now() - t0 < max;) await new Promise((r) => setTimeout(r, 20));
 }
 
+// Calls onChange(connected) when a pad appears or the last one goes away. What is there on the first call is not
+// a change. A wireless pad can drop out for a moment: gone counts only after `off` ms.
+function presence(onChange, { on = 300, off = 1500 } = {}) {
+  let state, last, since;
+  return (connected, now) => {
+    if (connected !== last) { last = connected; since = now; }
+    if (state === undefined) state = connected;
+    else if (connected !== state && now - since >= (connected ? on : off)) { state = connected; onChange(state); }
+  };
+}
+
 // onToggle(): Guide pressed, or View+Menu together (for when Game Bar / Steam keep the Guide button).
 // onNav(action): menu navigation, only while wantNav() is true (the overlay is open).
-function start({ onToggle, onNav, wantNav }) {
+// onPresence(connected): see presence().
+function start({ onToggle, onNav, wantNav, onPresence }) {
   const getState = load();
   if (!getState) return () => {};
   const prev = [0, 0, 0, 0];
   const held = {}; // action -> next repeat time
+  const present = presence(onPresence);
   const timer = setInterval(() => {
     const now = Date.now();
     const down = new Set();
     anyDown = false;
+    let connected = false;
     for (let i = 0; i < 4; i++) {
       const s = {};
       if (getState(i, s) !== 0) { prev[i] = 0; continue; }
+      connected = true;
       const pressed = s.buttons & ~prev[i];
       prev[i] = s.buttons;
       if (s.buttons) anyDown = true;
@@ -58,6 +73,7 @@ function start({ onToggle, onNav, wantNav }) {
       if (Math.abs(s.lx) > DEAD && Math.abs(s.lx) >= Math.abs(s.ly)) down.add(s.lx < 0 ? 'left' : 'right');
       else if (Math.abs(s.ly) > DEAD) down.add(s.ly > 0 ? 'up' : 'down'); // XInput Y axis points up
     }
+    present(connected, now);
     if (!wantNav()) { for (const a of Object.keys(held)) delete held[a]; return; }
     for (const a of Object.keys(held)) if (!down.has(a)) delete held[a];
     for (const a of down) {
@@ -68,4 +84,4 @@ function start({ onToggle, onNav, wantNav }) {
   return () => clearInterval(timer);
 }
 
-module.exports = { start, released };
+module.exports = { start, released, presence };

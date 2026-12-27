@@ -696,6 +696,7 @@ function settingCats() {
     ] },
     { id: 'controller', label: t('Controller'), rows: () => [
       toggle(t('Inverti A e B'), t('Conferma con B e torna indietro con A, come sulle console Nintendo. Vale anche nell’overlay.'), 'swapAB'),
+      toggle(t('Desktop quando il controller si scollega'), t('Quando riponi il controller sulla base, Dexco lascia il posto al desktop; quando lo riprendi torna in primo piano. Un gioco in corso non viene toccato.'), 'padDesktop'),
       choice(t('Sensibilità stick'), t('Quanto inclinare lo stick per muoverti nei menu.'), 'stick', [['high', t('Alta')], ['mid', t('Media')], ['low', t('Bassa')]]),
     ] },
     { id: 'notify', label: t('Notifiche'), rows: () => [
@@ -1127,6 +1128,34 @@ async function intro() {
 // 'wait': started by Sunshine, the client is still connecting (main sends intro:play; 20 s at most).
 L.introMode?.().then((m) => { if (m === 'wait') setTimeout(() => st.introPlayed || intro(), 20000); else intro(); }, intro);
 L.onIntro?.(() => intro());
+
+// ---------- pad docked / picked up ----------
+// 'sleep': the screen closes on a line, then main minimizes the window. The way back plays however the window
+// returns (pad, taskbar, Xbox button), so the closed shutters never stay on screen.
+let asleep = false, waking = false;
+function shutters(open) {
+  const box = $('wake'), go = (s, kf, o) => box.querySelector(s).animate(kf, { fill: 'both', easing: 'cubic-bezier(.7,0,.2,1)', ...o });
+  box.hidden = false;
+  box.getAnimations({ subtree: true }).forEach((a) => a.cancel());
+  const o = open ? { duration: 520, delay: 380 } : { duration: 260 };
+  const move = (y) => (open ? [{ transform: 'none' }, { transform: `translateY(${y})` }] : [{ transform: `translateY(${y})` }, { transform: 'none' }]);
+  if (open) go('b', [{ opacity: 0, transform: 'scaleX(0)' }, { opacity: 1, transform: 'scaleX(.6)', offset: .35 }, { opacity: 1, transform: 'scaleX(.95)', offset: .7 }, { opacity: 0, transform: 'scaleX(1)' }], { duration: 760, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  go('.w-top', move('-101%'), o);
+  return go('.w-bot', move('101%'), o).finished.catch(() => {});
+}
+function padSleep() { if (reduced || st.intro) return; asleep = true; shutters(false); }
+async function padWake() {
+  if (waking || st.intro) return;
+  asleep = false;
+  sfx('ok');
+  if (reduced) { $('wake').hidden = true; return; }
+  waking = true;
+  await shutters(true);
+  waking = false;
+  if (!asleep) $('wake').hidden = true;
+}
+L.onPadPresence?.((what) => { saverWake(); if (what === 'sleep') padSleep(); else padWake(); });
+document.addEventListener('visibilitychange', () => { if (asleep && !document.hidden) padWake(); });
 
 // ---------- idle screensaver ----------
 // Left alone on a game (its page, or focused in home): its Medal clips play full screen, muted, one after

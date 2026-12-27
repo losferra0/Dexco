@@ -5,7 +5,7 @@ const path = require('path');
 const libraries = require('./libraries');
 const { palette } = require('./palette');
 const artwork = require('./artwork');
-const { detector, killGame, setMuted, focusGame, gameWindow, followWindow, isForeground, hasWindow, getVolume, setVolume, pressKey, freezeGame, hasAntiCheat } = require('./running');
+const { detector, killGame, setMuted, focusGame, gameWindow, followWindow, isForeground, hasWindow, getVolume, setVolume, pressKey, focusWindow, showDesktop, freezeGame, hasAntiCheat } = require('./running');
 const notify = require('./notify');
 const stream = require('./stream');
 const updater = require('./updater');
@@ -45,7 +45,7 @@ const DEFAULT_SETTINGS = {
   localApi: false, localApiToken: '',
   // community integrations: { [id]: { enabled, approved: <permissions approved by the user> } }
   integrations: {},
-  cardSize: 'm', clock: '24', intro: true, saverMinutes: 10, swapAB: false, stick: 'mid', notifyPos: 'tr', notifySeconds: 6,
+  cardSize: 'm', clock: '24', intro: true, saverMinutes: 10, swapAB: false, stick: 'mid', padDesktop: true, notifyPos: 'tr', notifySeconds: 6,
 };
 // Fixed themes (Settings > Aspetto): accent + background.
 const THEMES = {
@@ -490,6 +490,26 @@ async function toggleOverlay() {
   await overlay.show(await overlayInfo(g, { startedAt: s.started, canClose: !!g.installDir, away: !!s.away, volume: await getVolume(g) }));
   syncPause(s); // after the overlay took the front
 }
+
+// Pad put on its dock (it disconnects): Dexco leaves the screen to the Windows desktop. Picked up again: Dexco
+// comes back with its own animation. A game being played is left alone both ways: the battery may have died, or
+// the player moved to the mouse.
+let deskTimer = null;
+function padPresence(connected) {
+  if (!settings.padDesktop || !win || (session && !session.away)) return;
+  console.log(`[pad] ${connected ? 'collegato: mostro il launcher' : 'scollegato: passo al desktop'}`);
+  clearTimeout(deskTimer);
+  if (connected) {
+    front();
+    focusWindow(win).catch(() => {}); // Windows often refuses win.focus() when another program is in front
+    win.webContents.send('pad:wake');
+  } else {
+    overlay.hide(); // the preview from Settings
+    if (win.isMinimized()) return;
+    win.webContents.send('pad:sleep');
+    deskTimer = setTimeout(() => { if (session?.away) showDesktop(); else win?.minimize(); }, 350); // after the page's animation
+  }
+}
 async function overlayInfo(g, extra) {
   const art = g.images?.cover || g.images?.hero;
   return {
@@ -884,6 +904,7 @@ if (!app.requestSingleInstanceLock()) {
       onToggle: toggleOverlay,
       onNav: (a) => {
         if (settings.swapAB && (a === 'ok' || a === 'back')) a = a === 'ok' ? 'back' : 'ok'; if (overlay.isOpen()) overlay.send(a); else if (a === 'back') win?.webContents.send('pad:back'); },
+      onPresence: padPresence,
       wantNav: () => overlay.isOpen() || (!!win && panels.isShownIn(win)),
     });
     const startUpdater = () => updater.init((ch, data) => win?.webContents.send(ch, data));

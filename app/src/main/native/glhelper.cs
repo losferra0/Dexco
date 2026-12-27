@@ -10,6 +10,7 @@
 //   glhelper hold <dir>       pauses the game's processes, prints how many, and resumes them when its stdin
 //                             closes: a game is never left paused, not even if Dexco crashes
 //   glhelper resume <dir>     resumes the game's processes; prints the count
+//   glhelper desktop          shows the desktop (as Win+D), over a paused game too
 //   glhelper key <name>       presses a key such as F8 or Alt+F9 (used for Medal's hotkeys)
 //   glhelper haswin <dir>     prints 1 when the game shows a real window (a third of the screen or more):
 //                             splash and anti-cheat pop-ups (BattlEye, EAC) are smaller than that
@@ -21,6 +22,7 @@ using System.Text;
 
 static class Program {
   static int Main(string[] a) {
+    if (a.Length == 1 && a[0] == "desktop") return Win.ShowDesktop() ? 0 : 1;
     if (a.Length < 2) return 2;
     if (a[0] == "key") { try { return Keys.Press(a[1]) ? 0 : 1; } catch { return 1; } }
     // fghwnd <hwnd>: put one of our own windows (the overlay) in the foreground, so input stops going to the game.
@@ -182,6 +184,8 @@ static class Win {
   }
 
   [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string cls, string title);
+  public static bool ShowDesktop() { return PostMessage(FindWindow("Shell_TrayWnd", null), 0x0111, new IntPtr(407), IntPtr.Zero); } // WM_COMMAND, the taskbar's "show desktop": unlike "minimize all" it also covers a window that does not answer
   // Asks every visible window of the game to close (as Alt+F4 / the X button): the game quits its own way,
   // saving if it saves on exit. Returns how many windows were asked.
   public static int CloseAll(HashSet<int> pids) {

@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('launcher', {
   updateInstall: () => ipcRenderer.invoke('update:install'),
   onUpdate: (cb) => { for (const ch of ['available', 'none', 'progress', 'error']) ipcRenderer.on('update:' + ch, (_e, d) => cb(ch, d)); },
   onIntro: (cb) => ipcRenderer.on('intro:play', () => cb()),
+  onPadPresence: (cb) => { for (const ch of ['sleep', 'wake']) ipcRenderer.on('pad:' + ch, () => cb(ch)); }, // the pad went to its dock / came back
   onPadBack: (cb) => ipcRenderer.on('pad:back', () => cb()), // B on the pad while a panel page has the focus
   onGameState: (cb) => {
     const listener = (_e, s) => cb(s);

@@ -20,6 +20,8 @@ const DICT = {
   '12 ore': ['12-hour', '12 Stunden', '12 heures'],
   'Nascosto': ['Hidden', 'Ausgeblendet', 'Masquée'],
   'Controller': ['Controller', 'Controller', 'Manette'],
+  'Desktop quando il controller si scollega': ['Desktop when the controller disconnects', 'Desktop, wenn der Controller getrennt wird', 'Bureau quand la manette se déconnecte'],
+  'Quando riponi il controller sulla base, Dexco lascia il posto al desktop; quando lo riprendi torna in primo piano. Un gioco in corso non viene toccato.': ['Put the controller on its dock and Dexco makes way for the desktop; pick it up and Dexco comes back to the front. A game you are playing is left alone.', 'Controller auf die Ladestation gelegt: Dexco macht Platz für den Desktop. Wieder in die Hand genommen: Dexco kommt in den Vordergrund. Ein laufendes Spiel bleibt unberührt.', 'Pose la manette sur sa base et Dexco laisse la place au bureau ; reprends-la et Dexco revient au premier plan. Une partie en cours n’est pas touchée.'],
   'Inverti A e B': ['Swap A and B', 'A und B tauschen', 'Inverser A et B'],
   'Conferma con B e torna indietro con A, come sulle console Nintendo. Vale anche nell’overlay.': ['Confirm with B and go back with A, as on Nintendo consoles. Also applies in the overlay.', 'Mit B bestätigen und mit A zurück, wie auf Nintendo-Konsolen. Gilt auch im Overlay.', 'Valider avec B et revenir avec A, comme sur les consoles Nintendo. S’applique aussi à l’overlay.'],
   'Sensibilità stick': ['Stick sensitivity', 'Stick-Empfindlichkeit', 'Sensibilité du stick'],
