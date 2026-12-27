@@ -161,3 +161,9 @@ test('themeCss: urls inside strings are left alone (only text), real ones point 
   assert.ok(out.includes('c{filter:url("#f")}'), out);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('the Dexco theme has the same colors in main.js and in dexco.css', () => {
+  const src = (f) => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
+  const [, accent, bg] = src('main/main.js').match(/DEXCO = \{ accent: '(#\w+)', bg: '(#\w+)' \}/);
+  assert.ok(src('renderer/dexco.css').includes(`--bg: ${bg}; --accent: ${accent};`));
+});

@@ -818,7 +818,8 @@ async function integrationOn(i) {
 async function consent(title, lines, yes) {
   // The community theme is switched off while the consent is on screen, so it cannot hide or relabel it.
   // A media query (not style.disabled) survives the theme's CSS being reloaded meanwhile.
-  const theme = document.getElementById('community-theme');
+  // Dexco's own theme stays: nothing in it comes from outside.
+  const theme = st.settings.theme === 'dexco' ? null : document.getElementById('community-theme');
   const media = theme?.getAttribute('media');
   theme?.setAttribute('media', 'not all');
   try { return await ask(title, lines.map((l) => '• ' + l).join('\n'), yes, null, true); } finally {

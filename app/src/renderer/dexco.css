@@ -9,24 +9,50 @@
 }
 ::selection { background: #fff4e4; color: #b3170f; }
 
-/* Flat red, like the logo: no glow. */
+/* Flat red, like the logo: no glow, and shadows only where something floats over the page. */
 #home, .page, #panel.page { background: var(--bg); }
+.note .ico, #pn-frame, .pn-btn { box-shadow: none; }
+.pn-btn, #panel .pn-ico, .item .pn-ico { background: var(--deep); color: var(--fg); opacity: 1; }
+#hero-title, #detail-title, #o-title { text-shadow: 0 1px .7rem rgba(61, 7, 4, .4); }
+
+/* Text over a game's art keeps the red behind it, whatever the art's color. The art fades out before the title and
+   the numbers; home and game page need the same fade (see .hbg in styles.css). */
+.hbg, #detail-bg { -webkit-mask-image: linear-gradient(to bottom, #000 30%, transparent 78%); }
+#art-bg { -webkit-mask-image: linear-gradient(to bottom, #000 20%, transparent 80%); }
+.note .art { opacity: .1; }
+.back { background: color-mix(in srgb, var(--bg) 88%, transparent); }
+#clock, #settings-btn, #status:not(:empty) { padding: .3rem .9rem; border-radius: 99px; background: color-mix(in srgb, var(--bg) 88%, transparent); }
+.top { gap: .8rem; }
+#winctl { border-radius: 10px; background: color-mix(in srgb, var(--bg) 88%, transparent); }
+body:has(.overlay:not([hidden]), #clip:not([hidden])) #winctl { background: none; } /* there it would cover the window's corner */
+#winctl button { color: var(--fg); }
+#winctl button.x:hover { background: var(--night); }
+#hero-stats, #detail-stats, .row-label { color: var(--fg); }
 
 /* The logo as the focus: the chosen cover is lit, with the two slim covers of the row next to it.
    Each stripe is a shadow, covered by a red one that leaves the gap. */
-.card { opacity: .72; border-radius: 10px; }
+.card { opacity: 1; filter: brightness(.78); border-radius: 10px; transition: transform .3s var(--ease), filter .3s, outline-color .3s; } /* darker, not see-through: covers keep their colors on the red */
+.card.off { filter: grayscale(1) brightness(.78); }
+.card.lib, .card.playing { filter: none; }
+.card.off.focus { filter: grayscale(1); }
 .card.focus {
+  filter: none;
   outline: 3px solid var(--fg); outline-offset: 0;
   box-shadow: -8px 0 0 var(--bg), -13px 0 0 #ffbfae, -17px 0 0 var(--bg), -20px 0 0 #ff8670;
 }
 .card.lib { background: var(--deep); }
+.ach.focus, .ach:hover, .mbtn.focus, .ctrack.on { background: var(--deep); }
+.ach.locked { opacity: 1; } /* told apart by the dim icon and title: see-through text is too faint on red */
+.ach.locked b { color: var(--dim); font-weight: 500; }
+.ach.locked :is(img, .ico) { opacity: .45; }
 
 /* Main buttons have the D's shape. */
 .play { border-radius: 10px 99px 99px 10px; padding-right: 3rem; }
 
 /* Windows: a deeper red, so they come off the page. */
 .overlay { background: rgba(61, 7, 4, .72); }
-#set-win, .panel, .box { background: var(--deep); }
+#launching { background: var(--bg); }
+#set-win, .panel, .box, #pn-frame, .note.dc { background: var(--deep); }
 #set-nav { background: rgba(61, 7, 4, .4); }
 .scat.on { background: var(--fg); color: var(--deep); }
 .scat.on svg { color: inherit; }
@@ -37,7 +63,10 @@
 .sbtn.danger, .ask-btns button.danger, .btn.danger, #toast { background: var(--night); }
 .item.danger .ico { color: inherit; }
 .item.danger.focus { background: var(--night); }
-.pn-badge, .dc-n { background: var(--fg); color: var(--bg); }
+.pn-badge, .item .dc-n { background: var(--fg); color: var(--bg); }
+.verified path + path { stroke: var(--deep); }
+#search::placeholder { color: var(--dim); }
+#search::-webkit-search-cancel-button { filter: brightness(0) invert(1); }
 .mbtn[data-cap="clip"] svg, .verified { color: var(--fg); }
 body[data-input="pad"] .g-back::before { box-shadow: 0 0 0 2px var(--fg); }
 
@@ -46,3 +75,10 @@ html[data-page="overlay"] .item.focus:not(.danger) { background: var(--fg); colo
 html[data-page="overlay"] .item.focus:not(.danger) .val { color: inherit; }
 html[data-page="overlay"] .item.focus .vbar { background: rgba(179, 23, 15, .25); }
 html[data-page="overlay"] .item.focus .vbar i { background: var(--bg); }
+html[data-page="overlay"] .item.focus:not(.danger) .dc-n { background: var(--bg); color: var(--fg); }
+
+/* Message notifications, in the same red as the others. */
+.note.dc { --accent: #fff4e4; --bg: #8a100a; }
+.note.dc header, .dc header .where { color: var(--dim); }
+.note.dc p { background: rgba(61, 7, 4, .45); color: var(--fg); }
+.dc.int .av img, .dc.int .av .letter { background: var(--night); }

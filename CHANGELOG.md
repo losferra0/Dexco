@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Dexco theme** (Settings › Appearance › Theme › Dexco): the whole interface in the logo's red and cream, including the in-game menu and the notifications. The chosen game stands out like the lit cover in the logo. The default theme stays the same.
+
 ## 0.5.0 – 2026-12-27
 
 - **Marketplace** (Settings › Marketplace): optional features made by Dexco, marked as verified. Install only the ones you want, and remove them at any time.
