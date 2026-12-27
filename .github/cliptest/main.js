@@ -21,7 +21,7 @@ window.VideoEncoder = class { constructor(o) { this.o = o; this.state = 'unconfi
  encode(f, x) { seen.push(f.timestamp); window.__last = [f.format, f.codedWidth, f.codedHeight]; if (!dead && this.v.encodeQueueSize < 8) this.v.encode(f, x); }
  close() { this.state = 'closed'; if (this.v.state !== 'closed') this.v.close(); } }; })()`;
 app.on('web-contents-created', (_e, w) => w.on('dom-ready', () => { if (w.getURL().includes('recorder')) { page = w; w.executeJavaScript(PATCH); } }));
-let page = null;
+let page = null; app.on('window-all-closed', () => {});
 app.whenReady().then(async () => {
   say('gpu', JSON.stringify(app.getGPUFeatureStatus()), 'hz', screen.getPrimaryDisplay().displayFrequency); say('MEM start', JSON.stringify(app.getAppMetrics().map((m) => m.type + ':' + Math.round(m.memory.workingSetSize / 1024))));
   const clips = require(path.join(A, 'src/main/clips.js'));
