@@ -91,7 +91,7 @@ else {
   // Chromium's own capture, where the helper can't.
   async function start(source) {
     const me = ++run, e = encoder(me);
-    sink = null;
+    sink?.close(); sink = null;
     let stream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: source, maxWidth: 1920, maxHeight: 1080, maxFrameRate: 60 } } });

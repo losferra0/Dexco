@@ -3,7 +3,7 @@ on: { push: { branches: [claude/project-thread-n9mtbc] } }
 permissions: { contents: read }
 jobs:
   clip:
-    strategy: { fail-fast: false, matrix: { os: [windows-2025], sw: ['ignore-gpu-blocklist use-gl=angle use-angle=d3d11-warp', 'ignore-gpu-blocklist use-gl=angle use-angle=d3d11 disable-gpu-sandbox'] } }
+    strategy: { fail-fast: false, matrix: { os: [windows-2025], sw: ['ignore-gpu-blocklist use-gl=angle use-angle=d3d11-warp'] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     defaults: { run: { shell: pwsh } }

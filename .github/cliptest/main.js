@@ -36,6 +36,13 @@ app.whenReady().then(async () => {
   say('shot', await clips.capture('shot')); say('clip', await clips.capture('clip'));
   for (const f of fs.readdirSync(path.join(out, name), { recursive: true })) if (f.endsWith('.mp4')) say('RESULT', name, stats(fs.readFileSync(path.join(out, name, f))));
   for (const f of fs.readdirSync(path.join(out, name), { recursive: true })) if (f.endsWith('.png')) { const im = require('electron').nativeImage.createFromPath(path.join(out, name, f)), s = im.getSize(), b = im.toBitmap(), o = (s.width * (s.height - 20) + 20) * 4; say('SHOT', name, s.width + 'x' + s.height, 'corner BGR', b[o], b[o + 1], b[o + 2]); }
+  const helpers = () => { try { return require('child_process').execSync('tasklist /fi "imagename eq glhelper.exe" /fo csv /nh', { encoding: 'utf8' }).split('\n').filter((l) => l.includes('glhelper')).length; } catch { return -1; } };
+  for (const c of name === 'new' ? ['small', 'min', 'max', 'end'] : []) {
+    const a = await page.executeJavaScript('__seen.length'); if (c !== 'end') fs.writeFileSync(process.env.CMD, c);
+    await new Promise((r) => setTimeout(r, 4000)); const ok = await clips.capture('clip');
+    say('STEP', c, 'frames in 4 s', (await page.executeJavaScript('__seen.length')) - a, 'live', clips.info().live, 'saved', ok, JSON.stringify(await page.executeJavaScript('__last')), 'helpers', helpers());
+  }
+  for (const f of fs.readdirSync(path.join(out, name), { recursive: true }).slice(-4)) if (f.endsWith('.mp4')) say('STEPCLIP', f.slice(-24), stats(fs.readFileSync(path.join(out, name, f))));
   say('CPU', JSON.stringify(app.getAppMetrics().map((m) => m.type + ':' + m.cpu.percentCPUUsage.toFixed(0) + '%/' + Math.round(m.memory.workingSetSize / 1024) + 'MB')));
-  clips.stop(); await new Promise((r) => setTimeout(r, 1500)); app.exit(0);
+  clips.stop(); await new Promise((r) => setTimeout(r, 1500)); if (name === 'new') say('helpers after stop', helpers()); app.exit(0);
 }).catch((e) => { say('FATAL', e.stack); app.exit(1); });

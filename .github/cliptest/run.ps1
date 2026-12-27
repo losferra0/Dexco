@@ -15,7 +15,7 @@ foreach ($v in 'default', '1', '16') {
   $s = $src.Replace('s5.SetMinUpdateInterval(Shortest);', 'Console.Error.WriteLine("default interval " + s5.MinUpdateInterval() + " x100ns");' + $set).Replace('t + 40000 < next', 'false')
   Set-Content "$root\probe-$v.cs" $s -Encoding utf8; & $csc /nologo /target:exe /out:"$root\probe-$v.exe" "$root\probe-$v.cs"
 }
-$env:SW = $env:SWITCHES
+$env:SW = $env:SWITCHES; $env:CMD = "$root\cmd.txt"
 foreach ($hz in '') {
   $p = if ($hz) { Start-Process "$root\g\game.exe" $hz -PassThru -RedirectStandardOutput "$out\game$hz.txt" } else { Start-Process "$root\g\game.exe" -PassThru -RedirectStandardOutput "$out\game$hz.txt" }
   Start-Sleep 5

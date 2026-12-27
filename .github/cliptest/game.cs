@@ -2,6 +2,7 @@
 using System; using System.Drawing; using System.Runtime.InteropServices; using System.Windows.Forms;
 class G : Form {
   [DllImport("dwmapi.dll")] static extern int DwmFlush();
+      if (System.IO.File.Exists("cmd.txt")) { try { var c = System.IO.File.ReadAllText("cmd.txt"); System.IO.File.Delete("cmd.txt"); if (c == "min") g.WindowState = FormWindowState.Minimized; else if (c == "max") g.WindowState = FormWindowState.Normal; else { g.WindowState = FormWindowState.Normal; g.Bounds = new Rectangle(0, 0, 801, 600); } } catch { } }
   [DllImport("dwmapi.dll")] static extern int DwmGetCompositionTimingInfo(IntPtr h, byte[] t);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplaySettings(string d, int i, ref DM m);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int ChangeDisplaySettings(ref DM m, int f);
