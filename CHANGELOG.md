@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The logo is centered again: the red on the left and on the right of the D is now the same.
+
 ## 0.5.0 – 2026-12-27
 
 - **Marketplace** (Settings › Marketplace): optional features made by Dexco, marked as verified. Install only the ones you want, and remove them at any time.
