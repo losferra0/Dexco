@@ -42,6 +42,9 @@ Settings › Marketplace lists optional features made by Dexco, marked **Verifie
 them, Dexco tells you what each one does with your PC first, and you can remove them at any time. Only features that
 ship with Dexco can carry the badge: community themes and integrations can't.
 
+**Dexco 3D**, a theme
+- Black and red, with raised buttons lit like the logo: launcher, in-game menu and notifications.
+
 **Clip**
 - Saves the last 30 seconds, 1 minute or 2 minutes of play with a key (Alt+F8) or from the in-game overlay.
 - Records only the game's window, up to 1080p at 60 fps, with the game, Discord and your microphone on separate audio tracks.

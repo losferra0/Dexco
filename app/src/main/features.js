@@ -4,6 +4,7 @@
 // package can add to it. A feature: { id, name, desc, asks: [what it does with the PC, shown before installing], load }
 // `leave` (optional) says what is lost on removal. Its module (all hooks optional): start(ctx), stop() (also when Dexco
 // closes), removed() (after stop, only when the person removes it), settings(patch), session(s): { game, paused } or null.
+// `theme: true`: a look in src/themes/<id> (same files as a community theme) instead of code; main.js adds it to the themes.
 const FEATURES = [
   {
     id: 'clips', name: 'Clip',
@@ -40,6 +41,13 @@ const FEATURES = [
     leave: 'Dexco esce dal tuo account Epic e smette di contattare Epic. Potrai accedere di nuovo quando vuoi.',
     load: () => require('./epicAccount'),
   },
+  {
+    id: 'dexco-3d', name: 'Dexco 3D', theme: true,
+    desc: 'Tema: nero e rosso, con pulsanti in rilievo e la stessa luce del logo.',
+    asks: ['Cambiare l’aspetto di Dexco, del menu in gioco e delle notifiche'],
+    leave: 'Dexco torna al suo aspetto normale.',
+    load: () => ({}),
+  },
 ];
 // What someone updating from a version where these were built in keeps, or null for a new install.
 function inherited(had) {
@@ -65,7 +73,7 @@ function sync() {
 
 module.exports = {
   init(c, features = FEATURES) { ctx = c; list = features; sync(); },
-  list: () => list.map(({ id, name, desc, asks, leave }) => ({ id, name, desc, asks, leave, installed: live.has(id) })),
+  list: () => list.map(({ id, name, desc, asks, leave, theme }) => ({ id, name, desc, asks, leave, theme, installed: live.has(id) })),
   set(id, on) {
     if (!list.some((f) => f.id === id)) return;
     ctx.saveSettings({ features: { ...ctx.getSettings().features, [id]: on === true } });

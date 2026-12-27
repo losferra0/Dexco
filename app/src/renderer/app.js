@@ -659,6 +659,7 @@ const SICON = {
   breaks: '<path d="M5 9.5h11v5a4.5 4.5 0 0 1-4.5 4.5h-2A4.5 4.5 0 0 1 5 14.5zM16 10.5h1.5a2.25 2.25 0 0 1 0 4.5H16M8.5 3.5v2.5M12.5 3.5v2.5"/>',
   paddesk: '<rect x="3.5" y="4.5" width="17" height="11" rx="2"/><path d="M12 15.5v4M8.5 19.5h7"/>',
   epic: '<path d="M8 4.5h8v5a4 4 0 0 1-8 0zM8 6H4.5v1.5A3.5 3.5 0 0 0 8 11M16 6h3.5v1.5A3.5 3.5 0 0 1 16 11M12 13.5v4M8.5 19.5h7"/>',
+  'dexco-3d': '<path d="M4 5v14M8 5v14M12 5h1.5a7 7 0 0 1 0 14H12z"/>',
   market: '<path d="M4.5 9.5 6 4.5h12l1.5 5a2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0zM6 12v7.5h12V12"/>',
   clips: '<rect x="3" y="6.5" width="13" height="11" rx="2.5"/><path d="M16 10.5l4.5-2.5v8L16 13.5"/>',
   community: '<path d="M9.5 4.5h5v3a2.5 2.5 0 0 1-5 0zM4.5 14.5h5v3a2.5 2.5 0 0 1-5 0zM14.5 14.5h5v3a2.5 2.5 0 0 1-5 0zM12 10v2.5M7 14.5v-2h10v2"/>',
@@ -687,8 +688,8 @@ function settingCats() {
       { type: 'action', label: t('Esci dal launcher'), btn: t('Esci'), danger: true, run: () => L.quit() },
     ] },
     { id: 'look', label: t('Aspetto'), rows: () => [
-      choice(t('Tema'), t('I colori seguono il gioco selezionato, oppure restano sempre gli stessi.'), 'theme', [['game', t('Colori del gioco')], ['fixed', t('Fisso')], ['community', t('Della community')]]),
-      ...(s.theme === 'community' ? [{ type: 'choice', label: t('Tema della community'), desc: t('Le cartelle in themes dentro alla cartella dei dati di Dexco. I temi non validi sono in Community.'),
+      choice(t('Tema'), t('I colori seguono il gioco selezionato, oppure restano sempre gli stessi.'), 'theme', [['game', t('Colori del gioco')], ['fixed', t('Fisso')], ['community', t('Installato')]]),
+      ...(s.theme === 'community' ? [{ type: 'choice', label: t('Tema installato'), desc: t('Dal Marketplace, oppure una cartella in themes dentro alla cartella dei dati di Dexco. I temi non validi sono in Community.'),
         value: s.communityTheme || '', options: [['', t('Nessuno')], ...ctPkgs.filter((p) => p.ok).map((p) => [p.id, p.name])], set: (v) => save({ communityTheme: v || null }) }] : []),
       ...(s.theme === 'fixed' ? [{ type: 'color', label: t('Colore del tema'), value: s.accent, options: Object.entries(appInfo.themes || {}), set: (v) => save({ accent: v }) }] : []),
       toggle(t('Sfondo del gioco in home'), t('Mostra l’immagine del gioco selezionato dietro alla home.'), 'homeBg'),
@@ -780,7 +781,7 @@ const reason = (x) => t(x.error || '', x.errorParams || undefined);
 function communityRows() {
   const s = st.settings, api = st.comm.api || {};
   const INT_STATE = { off: t('Disattivata'), running: t('In funzione'), 'needs-approval': t('Chiede nuovi permessi: riattivala per approvarli') };
-  const themes = ctPkgs.map((p) => ({ type: 'info', label: p.name, desc: [t('Tema'), p.author, p.version && t('versione {v}', { v: p.version })].filter(Boolean).join(' · '),
+  const themes = ctPkgs.filter((p) => !p.official).map((p) => ({ type: 'info', label: p.name, desc: [t('Tema'), p.author, p.version && t('versione {v}', { v: p.version })].filter(Boolean).join(' · '),
     value: p.ok ? 'OK' : t('Non valido: {reason}', { reason: reason(p) }) }));
   const ints = st.comm.ints.map((i) => {
     const desc = [t('Integrazione'), i.author, i.version && t('versione {v}', { v: i.version })].filter(Boolean).join(' · ');

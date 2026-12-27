@@ -119,9 +119,9 @@ const DICT = {
   'I colori seguono il gioco selezionato, oppure restano sempre gli stessi.': ['Colors follow the selected game, or always stay the same.', 'Die Farben folgen dem ausgewählten Spiel oder bleiben immer gleich.', 'Les couleurs suivent le jeu sélectionné, ou restent toujours les mêmes.'],
   'Colori del gioco': ['Game colors', 'Spielfarben', 'Couleurs du jeu'],
   'Fisso': ['Fixed', 'Fest', 'Fixe'],
-  'Della community': ['From the community', 'Von der Community', 'De la communauté'],
-  'Tema della community': ['Community theme', 'Community-Design', 'Thème de la communauté'],
-  'Le cartelle in themes dentro alla cartella dei dati di Dexco. I temi non validi sono in Community.': ['Folders in “themes” inside Dexco’s data folder. Invalid themes are listed under Community.', 'Ordner in „themes“ im Datenordner von Dexco. Ungültige Designs stehen unter Community.', 'Dossiers de « themes » dans le dossier de données de Dexco. Les thèmes non valides sont dans Communauté.'],
+  'Installato': ['Installed', 'Installiert', 'Installé'],
+  'Tema installato': ['Installed theme', 'Installiertes Design', 'Thème installé'],
+  'Dal Marketplace, oppure una cartella in themes dentro alla cartella dei dati di Dexco. I temi non validi sono in Community.': ['From the Marketplace, or a folder in “themes” inside Dexco’s data folder. Invalid themes are listed under Community.', 'Aus dem Marketplace oder ein Ordner in „themes“ im Datenordner von Dexco. Ungültige Designs stehen unter Community.', 'Depuis le Marketplace, ou un dossier de « themes » dans le dossier de données de Dexco. Les thèmes non valides sont dans Communauté.'],
   'Colore del tema': ['Theme color', 'Designfarbe', 'Couleur du thème'],
   'Sfondo del gioco in home': ['Game background on home', 'Spielhintergrund auf der Startseite', 'Fond du jeu sur l’accueil'],
   'Mostra l’immagine del gioco selezionato dietro alla home.': ['Show the selected game’s artwork behind the home screen.', 'Das Bild des ausgewählten Spiels hinter der Startseite anzeigen.', 'Afficher l’image du jeu sélectionné derrière l’accueil.'],
@@ -360,6 +360,10 @@ const DICT = {
   'Dexco esce dal tuo account Epic e smette di contattare Epic. Potrai accedere di nuovo quando vuoi.': ['Dexco signs out of your Epic account and stops contacting Epic. You can sign in again any time.', 'Dexco meldet dich von deinem Epic-Konto ab und kontaktiert Epic nicht mehr. Du kannst dich jederzeit wieder anmelden.', 'Dexco se déconnecte de ton compte Epic et ne contacte plus Epic. Tu pourras te reconnecter quand tu veux.'],
   'Per gli obiettivi Epic installa “Obiettivi Epic” dal Marketplace.': ['For Epic achievements, install “Epic achievements” from the Marketplace.', 'Für Epic-Erfolge installiere „Epic-Erfolge“ aus dem Marketplace.', 'Pour les succès Epic, installe « Succès Epic » depuis le Marketplace.'],
   'Installata. Le opzioni sono in Impostazioni › {where}.': ['Installed. Its options are in Settings › {where}.', 'Installiert. Die Optionen sind unter Einstellungen › {where}.', 'Installé. Les options sont dans Paramètres › {where}.'],
+  'Installato. Per cambiare tema: Impostazioni › {where}.': ['Installed. To change theme: Settings › {where}.', 'Installiert. Design wechseln: Einstellungen › {where}.', 'Installé. Pour changer de thème : Paramètres › {where}.'],
+  'Tema: nero e rosso, con pulsanti in rilievo e la stessa luce del logo.': ['Theme: black and red, with raised buttons lit like the logo.', 'Design: Schwarz und Rot, mit erhabenen Tasten im Licht des Logos.', 'Thème : noir et rouge, avec des boutons en relief éclairés comme le logo.'],
+  'Cambiare l’aspetto di Dexco, del menu in gioco e delle notifiche': ['Change the look of Dexco, the in-game menu and the notifications', 'Das Aussehen von Dexco, des Spielmenüs und der Benachrichtigungen ändern', 'Changer l’apparence de Dexco, du menu en jeu et des notifications'],
+  'Dexco torna al suo aspetto normale.': ['Dexco goes back to its normal look.', 'Dexco sieht wieder aus wie gewohnt.', 'Dexco reprend son apparence normale.'],
   'Installata.': ['Installed.', 'Installiert.', 'Installé.'],
 };
 const IDX = { en: 0, de: 1, fr: 2 };

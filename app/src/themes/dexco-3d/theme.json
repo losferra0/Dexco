@@ -1,0 +1,5 @@
+{
+  "id": "dexco-3d", "name": "Dexco 3D", "author": "Dexco", "version": "1.0.0",
+  "colors": { "mode": "fixed", "accent": "#ff3326", "bg": "#050404", "fg": "#f7f3f2" },
+  "css": "theme.css"
+}
