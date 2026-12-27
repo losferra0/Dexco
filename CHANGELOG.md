@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 – 2026-12-27
 
 - **Put the controller down, get the desktop**: when the controller disconnects (for example on its charging dock) Dexco makes way for the Windows desktop, and when it reconnects Dexco comes back to the front with a short animation. A game you are playing is left alone. Can be turned off in Settings › Controller.
 - **Games get the focus when they start**: Dexco now waits for the game's real window, even when it opens long after the game's own launcher or splash screen, and brings it to the front. No more Alt+Tab.
