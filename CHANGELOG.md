@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Over very light game art, the clock, the settings and window buttons, the title and the stats are now easy to read, in every theme. Other art looks the same as before.
+- The logo is centered again: the red on the left and on the right of the D is now the same.
 
 ## 0.5.0 – 2026-12-27
 
