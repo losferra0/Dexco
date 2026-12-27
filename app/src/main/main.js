@@ -586,7 +586,7 @@ function createWindow() {
 // Icon in the notification area (behind the taskbar's arrow): a click does what the Xbox button does.
 let tray = null; // kept here: a collected Tray takes its icon away
 function createTray() {
-  const icon = nativeImage.createFromPath(path.join(__dirname, '..', 'icon.png')).resize({ width: 32, height: 32, quality: 'best' });
+  const icon = nativeImage.createFromPath(path.join(__dirname, '..', 'tray.png')); // icon-small.svg at 32 px
   tray = new Tray(icon);
   tray.setToolTip('Dexco');
   tray.on('click', toggleOverlay);
