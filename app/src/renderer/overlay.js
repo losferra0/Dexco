@@ -188,7 +188,7 @@ function changeVol(d) {
 
 // Clips: save a clip / screenshot, browse this game's ones.
 async function showMedia() {
-  sfx('ok');
+  sfx('open');
   o.view = 'media';
   showSide($('media'));
   $('m-note').hidden = true;
