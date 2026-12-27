@@ -301,6 +301,8 @@ const DICT = {
   'Ricerca aggiornamenti…': ['Checking for updates…', 'Suche nach Updates…', 'Recherche de mises à jour…'],
   // marketplace and clips
   'Marketplace': ['Marketplace', 'Marketplace', 'Marketplace'],
+  'Mostra': ['Show', 'Anzeigen', 'Afficher'],
+  'Estensioni': ['Extensions', 'Erweiterungen', 'Extensions'],
   'Verificato · fatto da Dexco': ['Verified · made by Dexco', 'Verifiziert · von Dexco', 'Vérifié · créé par Dexco'],
   'Installa': ['Install', 'Installieren', 'Installer'],
   'Togli': ['Remove', 'Entfernen', 'Retirer'],

@@ -669,7 +669,7 @@ const REFRESH_STEPS = [5, 10, 15, 30, 60];
 const MEDAL_KEYS = ['', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12', 'Alt+F8', 'Alt+F9', 'Alt+F10', 'Ctrl+F8', 'Ctrl+F9'];
 const CLIP_KEYS = ['', 'F6', 'F7', 'F8', 'F9', 'F10', 'Alt+F8', 'Alt+F9', 'Alt+F10', 'Ctrl+F8', 'Ctrl+F9'];
 const mins = (m) => (m < 60 ? t('{n} min', { n: m }) : m % 60 ? t('{h} h {m} min', { h: Math.floor(m / 60), m: m % 60 }) : t(m === 60 ? '{n} ora' : '{n} ore', { n: m / 60 }));
-const sset = { cat: 0, row: 0, pane: 'rows' };
+const sset = { cat: 0, row: 0, pane: 'rows', market: 'all' }; // market: the Marketplace filter, all | themes | ext
 
 function settingCats() {
   const s = st.settings;
@@ -751,7 +751,7 @@ function settingCats() {
     ] },
     { id: 'account', label: t('Account'), rows: () => [
       !hasFeature('epic')
-        ? { type: 'action', label: 'Epic Games', desc: t('Per gli obiettivi Epic installa “Obiettivi Epic” dal Marketplace.'), btn: t('Marketplace'), run: () => settingsTo('market') }
+        ? { type: 'action', label: 'Epic Games', desc: t('Per gli obiettivi Epic installa “Obiettivi Epic” dal Marketplace.'), btn: t('Marketplace'), run: () => { sset.market = 'all'; settingsTo('market'); } }
         : st.epic
         ? { type: 'action', label: 'Epic Games', desc: t('Collegato come {name}. Serve per gli obiettivi Epic.', { name: st.epic.displayName }), btn: t('Esci'), danger: true, run: async () => { await L.epicLogout(); st.epic = null; toast(t('Account Epic scollegato.')); drawSettings(); } }
         : { type: 'action', label: 'Epic Games', desc: t('Accedi per vedere i tuoi obiettivi Epic (la password la scrivi sulla pagina di Epic).'), btn: t('Accedi'), run: epicLogin },
