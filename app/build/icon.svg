@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <!-- A row of game covers, the selected one lit: together they make the D. Centered so that the
-       red left of the bars and the red right of the D are the same area (the curve leaves more of it in the corners). -->
-  <rect width="1024" height="1024" rx="225" fill="#e2231a"/>
-  <rect x="232" y="212" width="66" height="600" rx="33" fill="#ff8670"/>
-  <rect x="330" y="212" width="110" height="600" rx="36" fill="#ffbfae"/>
-  <path fill="#fff4e4" d="M508 212C736 212 852 326 852 512S736 812 508 812A36 36 0 0 1 472 776V248A36 36 0 0 1 508 212Z"/>
-</svg>
