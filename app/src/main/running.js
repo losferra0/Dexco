@@ -74,7 +74,6 @@ async function freezeGame(game) {
 }
 // Reads the whole install folder (slow on big games). No clear "0" counts as yes: pausing could get the player kicked.
 const hasAntiCheat = async (game) => (await run(HELPER, ['anticheat', path.resolve(game.installDir)], 120000)).trim() !== '0';
-const pressKey = async (combo) => { await run(HELPER, ['key', combo]); };
 // Shows the desktop, as Win+D. A paused game can't minimize itself: hiding only Dexco would leave the game on screen.
 const showDesktop = () => run(HELPER, ['desktop']);
 // Foreground for one of our windows when Windows refuses BrowserWindow.focus() (the game had it).
@@ -105,4 +104,4 @@ async function followWindow(o) {
   }
 }
 
-module.exports = { detector, killGame, setMuted, focusGame, gameWindow, followWindow, isForeground, hasWindow, getVolume, setVolume, pressKey, focusWindow, showDesktop, freezeGame, hasAntiCheat };
+module.exports = { detector, killGame, setMuted, focusGame, gameWindow, followWindow, isForeground, hasWindow, getVolume, setVolume, focusWindow, showDesktop, freezeGame, hasAntiCheat, HELPER };

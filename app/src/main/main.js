@@ -5,12 +5,12 @@ const path = require('path');
 const libraries = require('./libraries');
 const { palette } = require('./palette');
 const artwork = require('./artwork');
-const { detector, killGame, setMuted, focusGame, gameWindow, followWindow, isForeground, hasWindow, getVolume, setVolume, pressKey, focusWindow, showDesktop, freezeGame, hasAntiCheat } = require('./running');
+const { detector, killGame, setMuted, focusGame, gameWindow, followWindow, isForeground, hasWindow, getVolume, setVolume, focusWindow, showDesktop, freezeGame, hasAntiCheat } = require('./running');
 const notify = require('./notify');
 const stream = require('./stream');
 const updater = require('./updater');
 const { t, setLang } = require('../renderer/i18n.js');
-const medal = require('./medal');
+const features = require('./features');
 const epicAccount = require('./epicAccount');
 const overlay = require('./overlay');
 const { lockWindow } = require('./lockWindow');
@@ -39,7 +39,10 @@ const DEFAULT_SETTINGS = {
   homeCount: 5, sort: 'az', showAll: false, hiddenStores: [], favorites: [],
   // in game
   notifyAch: true, remind: true, remindFirst: 120, remindEvery: 60, muteAway: true, freezeAway: true,
-  medalClipKey: 'F8', medalShotKey: '',
+  // official features installed from the Marketplace: { [id]: true }
+  features: {},
+  // clips (feature 'clips'): length, key, and which tracks are recorded besides the game's
+  clipSeconds: 30, clipKey: 'Alt+F8', clipDiscord: true, clipMic: true,
   // more
   // community: opt-in local notification endpoint (127.0.0.1) and its bearer token (made on first enable)
   localApi: false, localApiToken: '',
@@ -297,6 +300,7 @@ async function watch(game, token) {
   token.antiCheat = game.installDir ? hasAntiCheat(game).catch(() => true) : Promise.resolve(true); // looked up once, used by syncPause
   keepOnTop(false);
   sendState(game.id, 'running');
+  tellFeatures();
   toGame(game, token).catch((e) => console.error('focus failed', e)); // it opened under the launching screen
   companion(token).catch((e) => console.error('companion failed', e));
   // Two misses in a row: a game restarting itself (launcher -> game exe) is not a close.
@@ -392,8 +396,13 @@ function syncPause(s) {
       await resume();
       console.log('[game] ripreso dalla pausa');
     }
-  }).catch((e) => console.error('pause failed', e));
+  }).catch((e) => console.error('pause failed', e)).then(tellFeatures);
   return s.pausing;
+}
+// The official features follow the game being played: running, paused (or left for the library), gone.
+function tellFeatures() {
+  const s = session;
+  features.session(s?.started && !SMOKE ? { game: s.game, paused: !!s.frozen || !!s.away } : null);
 }
 
 // Overlay closed over a running game: back in front (Windows may pick the launcher instead) and resumed.
@@ -514,17 +523,15 @@ async function overlayInfo(g, extra) {
   const art = g.images?.cover || g.images?.hero;
   return {
     id: g.id, title: g.title, images: g.images || {}, stats: g.stats || {},
-    medal: medal.installed() && { clip: settings.medalClipKey, shot: settings.medalShotKey },
+    clips: features.get('clips')?.info() || null,
     palette: await gameColors(art), ...extra,
   };
 }
 
 // Settings previews, no game needed: the overlay and an achievement pop-up as they look for a game.
-let previewGame = null;
 async function previewOverlay(id) {
   const g = games.find((x) => x.id === id) || games[0];
   if (!g) return;
-  previewGame = g;
   overlay.show(await overlayInfo(g, { startedAt: Date.now() - 42 * 60000, canClose: false, away: true, volume: null, preview: true }));
 }
 async function previewNotify(id, delay = 0) {
@@ -623,19 +630,10 @@ function setupIpc() {
   ipcMain.handle('epic:status', () => epicAccount.status());
   ipcMain.handle('epic:login', () => epicAccount.login(win));
   ipcMain.handle('epic:logout', () => epicAccount.logout());
-  ipcMain.handle('medal:clips', (_e, id) => { const g = games.find((x) => x.id === id); return g ? medal.media(g.title, 400).filter((m) => m.type === 'clip') : []; });
-  ipcMain.handle('medal:list', () => { const g = session?.game || previewGame; return g ? medal.media(g.title) : []; });
+  ipcMain.handle('features:list', () => features.list());
+  ipcMain.handle('features:set', (_e, id, on) => { features.set(String(id), on === true); return features.list(); });
   ipcMain.handle('preview:overlay', (_e, id) => previewOverlay(String(id || '')));
   ipcMain.handle('preview:notify', (_e, id, delay) => previewNotify(String(id || ''), Math.min(60000, Number(delay) || 0)));
-  // Clip / screenshot: hide the overlay first so it is not in the picture, then press Medal's hotkey.
-  ipcMain.handle('medal:capture', async (_e, kind) => {
-    const key = kind === 'shot' ? settings.medalShotKey : settings.medalClipKey;
-    if (!key) return false;
-    overlay.hide();
-    await wait(600);
-    await pressKey(key);
-    return true;
-  });
   ipcMain.handle('win:minimize', () => win?.minimize());
   ipcMain.handle('win:maximize', () => { if (!win) return; if (win.isFullScreen()) win.setFullScreen(false); else if (win.isMaximized()) win.unmaximize(); else win.maximize(); });
   ipcMain.handle('win:close', () => win?.close());
@@ -670,8 +668,10 @@ function setupIpc() {
   });
   ipcMain.handle('themes:css', () => communityThemes.themeCss(activeTheme()));
   ipcMain.handle('settings:set', async (_e, patch) => {
+    delete patch.features; // changed only by features:set
     settings = { ...settings, ...patch };
     writeJson('settings.json', settings);
+    features.settings(patch);
     if ('lang' in patch) setLang(settings.lang);
     notifyStyle();
     applyAutostart();
@@ -890,6 +890,12 @@ if (!app.requestSingleInstanceLock()) {
     games = readJson('games.json', []);
     manual = [].concat(readJson('manual.json', [])).filter((m) => m?.id && m.title && m.exe);
     setupIpc();
+    features.init({
+      getSettings: () => settings,
+      saveSettings: (patch) => { settings = { ...settings, ...patch }; writeJson('settings.json', settings); },
+      game: (id) => games.find((g) => g.id === id),
+      notify: async (g, n) => { const art = g.images?.hero || g.images?.cover; notify.push({ ...n, art, palette: await gameColors(art) }); },
+    });
     overlay.onHidden(() => overlayGone().catch((e) => console.error('overlay close', e)));
     panels.init({ smoke: SMOKE, onChange: broadcastPanels });
     integrations.init({
@@ -941,6 +947,7 @@ if (!app.requestSingleInstanceLock()) {
     globalShortcut.unregisterAll();
     localApiServer?.stop();
     integrations.stopAll();
+    features.stopAll();
     session?.frozen?.(); // never leave a game paused or muted behind us
     if (session?.away && session.muted) setMuted(session.game, false);
   });

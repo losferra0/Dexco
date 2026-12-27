@@ -11,7 +11,8 @@
 //                             closes: a game is never left paused, not even if Dexco crashes
 //   glhelper resume <dir>     resumes the game's processes; prints the count
 //   glhelper desktop          shows the desktop (as Win+D), over a paused game too
-//   glhelper key <name>       presses a key such as F8 or Alt+F9 (used for Medal's hotkeys)
+//   glhelper audio <dir> <gdm> streams what the game (g), Discord (d) and the microphone (m) sound like, each on
+//                             its own track, until stdin closes: see class Tracks
 //   glhelper haswin <dir>     prints 1 when the game shows a real window (a third of the screen or more):
 //                             splash and anti-cheat pop-ups (BattlEye, EAC) are smaller than that
 using System;
@@ -24,9 +25,9 @@ static class Program {
   static int Main(string[] a) {
     if (a.Length == 1 && a[0] == "desktop") return Win.ShowDesktop() ? 0 : 1;
     if (a.Length < 2) return 2;
-    if (a[0] == "key") { try { return Keys.Press(a[1]) ? 0 : 1; } catch { return 1; } }
     // fghwnd <hwnd>: put one of our own windows (the overlay) in the foreground, so input stops going to the game.
     if (a[0] == "fghwnd") { try { Console.Write(Win.FocusHwnd(new IntPtr(long.Parse(a[1]))) ? 1 : 0); return 0; } catch { return 1; } }
+    if (a[0] == "audio") { try { Tracks.Run(a[1], a.Length > 2 ? a[2] : "gdm"); return 0; } catch (Exception e) { Console.Error.Write(e.Message); return 1; } }
     var pids = GamePids(a[1]);
     try {
       switch (a[0]) {
@@ -107,7 +108,7 @@ static class Program {
     return false;
   }
 
-  static HashSet<int> GamePids(string dir) {
+  public static HashSet<int> GamePids(string dir) {
     dir = dir.TrimEnd('\\', '/') + "\\";
     var set = new HashSet<int>();
     foreach (var p in Process.GetProcesses()) {
@@ -282,32 +283,197 @@ static class Audio {
   }
 }
 
-// Synthesized key presses (scan codes, which keyboard hooks such as Medal's see like real keys).
-static class Keys {
-  [StructLayout(LayoutKind.Sequential)] struct KEYBDINPUT { public ushort vk, scan; public uint flags, time; public IntPtr extra; }
-  [StructLayout(LayoutKind.Explicit, Size = 40)] struct INPUT { [FieldOffset(0)] public uint type; [FieldOffset(8)] public KEYBDINPUT ki; }
-  [DllImport("user32.dll")] static extern uint SendInput(uint n, INPUT[] inputs, int size);
-  [DllImport("user32.dll")] static extern uint MapVirtualKey(uint code, uint type);
+// Three audio tracks recorded apart, for the clips. Output on stdout: a double (Unix time in ms of the first
+// sample), then blocks of 20 ms: game, Discord, microphone, each 960 stereo frames, 16 bit, 48 kHz.
+// A track with nothing to say is silence, so the position in the stream is always the time.
+static class Tracks {
+  const int Rate = 48000, Block = 960, Size = Rate * 4; // frames; the ring holds 4 s
+  const int Delay = Rate / 5;                           // written out 200 ms late: every packet has arrived by then
 
-  static ushort Vk(string k) {
-    switch (k.ToLowerInvariant()) { case "alt": return 0x12; case "ctrl": return 0x11; case "shift": return 0x10; }
-    if (k.Length > 1 && (k[0] == 'F' || k[0] == 'f')) { int n; if (int.TryParse(k.Substring(1), out n) && n >= 1 && n <= 24) return (ushort)(0x6F + n); }
-    if (k.Length == 1) return (ushort)char.ToUpperInvariant(k[0]);
-    throw new ArgumentException("tasto sconosciuto: " + k);
+  [StructLayout(LayoutKind.Sequential, Pack = 2)] struct WAVEFORMATEX { public ushort tag, ch; public uint rate, bytes; public ushort align, bits, extra; }
+  [StructLayout(LayoutKind.Sequential)] struct ACTIVATION { public int type, pid, mode; }
+  [StructLayout(LayoutKind.Explicit, Size = 24)] struct PROPVARIANT { [FieldOffset(0)] public ushort vt; [FieldOffset(8)] public int size; [FieldOffset(16)] public IntPtr data; }
+
+  [ComImport, Guid("1CB9AD4C-DBFA-4c32-B178-C2F568A703B2"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IAudioClient {
+    [PreserveSig] int Initialize(int mode, uint flags, long duration, long period, ref WAVEFORMATEX f, IntPtr session);
+    void _1(); void _2(); void _3(); void _4(); void _5(); void _6();
+    [PreserveSig] int Start(); [PreserveSig] int Stop(); void _7(); void _8();
+    [PreserveSig] int GetService(ref Guid iid, [MarshalAs(UnmanagedType.IUnknown)] out object o);
   }
-  static INPUT In(ushort vk, bool up) {
-    var i = new INPUT { type = 1 }; // INPUT_KEYBOARD
-    i.ki.scan = (ushort)MapVirtualKey(vk, 0);
-    i.ki.flags = 0x0008 | (up ? 0x0002u : 0); // KEYEVENTF_SCANCODE | KEYEVENTF_KEYUP
-    return i;
+  [ComImport, Guid("C8ADBD64-E71E-48a0-A4DE-185C395CD317"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IAudioCaptureClient {
+    [PreserveSig] int GetBuffer(out IntPtr data, out int frames, out int flags, out long pos, out long qpc);
+    [PreserveSig] int ReleaseBuffer(int frames);
+    [PreserveSig] int GetNextPacketSize(out int frames);
   }
-  public static bool Press(string combo) {
-    var vks = new List<ushort>();
-    foreach (var k in combo.Split('+')) vks.Add(Vk(k.Trim()));
-    var seq = new List<INPUT>();
-    foreach (var v in vks) seq.Add(In(v, false));
-    for (int i = vks.Count - 1; i >= 0; i--) seq.Add(In(vks[i], true));
-    return SendInput((uint)seq.Count, seq.ToArray(), Marshal.SizeOf(typeof(INPUT))) == seq.Count;
+  [ComImport, Guid("72A22D78-CDE4-431D-B8CC-843A71199B6D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IActivateOperation { [PreserveSig] int GetActivateResult(out int hr, [MarshalAs(UnmanagedType.IUnknown)] out object o); }
+  [ComImport, Guid("41D949AB-9862-444A-80F6-C261334DA5EB"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IActivateHandler { void ActivateCompleted(IActivateOperation op); }
+  [ComImport, Guid("94ea2b94-e9cc-49e0-c0ff-ee64ca8f5b90"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IAgileObject { }
+  class Handler : IActivateHandler, IAgileObject {
+    public System.Threading.ManualResetEvent Done = new System.Threading.ManualResetEvent(false);
+    public void ActivateCompleted(IActivateOperation op) { Done.Set(); }
+  }
+  [DllImport("Mmdevapi.dll", ExactSpelling = true, PreserveSig = false)]
+  static extern void ActivateAudioInterfaceAsync([MarshalAs(UnmanagedType.LPWStr)] string path, ref Guid iid, ref PROPVARIANT p, IActivateHandler h, out IActivateOperation op);
+
+  [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class MMDeviceEnumerator { }
+  [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IDevices { void _1(); [PreserveSig] int GetDefaultAudioEndpoint(int flow, int role, out IDevice d); }
+  [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IDevice {
+    [PreserveSig] int Activate(ref Guid iid, int ctx, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o);
+    void _1(); [PreserveSig] int GetId([MarshalAs(UnmanagedType.LPWStr)] out string id);
+  }
+
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct PROCESSENTRY32 {
+    public int size, usage, pid; public IntPtr heap; public int module, threads, parent, pri, flags;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string exe;
+  }
+  [DllImport("kernel32.dll")] static extern IntPtr CreateToolhelp32Snapshot(int flags, int pid);
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool Process32FirstW(IntPtr h, ref PROCESSENTRY32 e);
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool Process32NextW(IntPtr h, ref PROCESSENTRY32 e);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+
+  // One thing being listened to: a process with its children, or the microphone.
+  class Source {
+    public int Track; public string Key; public IAudioClient Client; public IAudioCaptureClient Cap; public long Next = -1;
+  }
+  static readonly int[][] ring = { new int[Size * 2], new int[Size * 2], new int[Size * 2] };
+  static readonly List<Source> sources = new List<Source>();
+  static readonly Stopwatch clock = new Stopwatch();
+  static long startQpc; // in 100 ns, as the packets' times
+  static long written;  // frames sent out
+
+  static Source Open(object client, int track, string key, uint flags) {
+    var c = (IAudioClient)client;
+    var f = new WAVEFORMATEX { tag = 1, ch = 2, rate = Rate, bytes = Rate * 4, align = 4, bits = 16 };
+    int hr = c.Initialize(0, flags | 0x80000000 | 0x08000000, 2000000, 0, ref f, IntPtr.Zero); // shared; AUTOCONVERTPCM, SRC_DEFAULT_QUALITY; 200 ms
+    if (hr != 0) throw new COMException("Initialize " + key, hr);
+    var iid = typeof(IAudioCaptureClient).GUID; object cap;
+    hr = c.GetService(ref iid, out cap);
+    if (hr == 0) hr = c.Start();
+    if (hr != 0) throw new COMException("Start " + key, hr);
+    return new Source { Track = track, Key = key, Client = c, Cap = (IAudioCaptureClient)cap };
+  }
+  // What a process and its children play, whatever device it goes to (Windows 10 2004 or later).
+  static Source Process_(int pid, int track, string key) {
+    var a = new ACTIVATION { type = 1, pid = pid, mode = 0 }; // PROCESS_LOOPBACK, INCLUDE_TARGET_PROCESS_TREE
+    var mem = Marshal.AllocHGlobal(12);
+    try {
+      Marshal.StructureToPtr(a, mem, false);
+      var p = new PROPVARIANT { vt = 65, size = 12, data = mem }; // VT_BLOB
+      var iid = typeof(IAudioClient).GUID; var h = new Handler(); IActivateOperation op;
+      ActivateAudioInterfaceAsync("VAD\\Process_Loopback", ref iid, ref p, h, out op);
+      if (!h.Done.WaitOne(3000)) throw new Exception("Activate timeout " + key);
+      int hr; object o; op.GetActivateResult(out hr, out o);
+      if (hr != 0) throw new COMException("Activate " + key, hr);
+      return Open(o, track, key, 0x00020000); // LOOPBACK
+    } finally { Marshal.FreeHGlobal(mem); }
+  }
+
+  // Keeps `sources` in step with what is running. Children are covered by their parent's capture.
+  static void Look(string dir, string want) {
+    var parent = new Dictionary<int, int>(); var discord = new HashSet<int>();
+    var snap = CreateToolhelp32Snapshot(2, 0); // TH32CS_SNAPPROCESS
+    var e = new PROCESSENTRY32(); e.size = Marshal.SizeOf(typeof(PROCESSENTRY32));
+    for (bool ok = Process32FirstW(snap, ref e); ok; ok = Process32NextW(snap, ref e)) {
+      parent[e.pid] = e.parent;
+      var n = e.exe.ToLowerInvariant();
+      if (n == "discord.exe" || n == "discordptb.exe" || n == "discordcanary.exe") discord.Add(e.pid);
+    }
+    CloseHandle(snap);
+    var keys = new Dictionary<string, Func<Source>>();
+    Action<HashSet<int>, int> add = (pids, track) => {
+      foreach (var pid in pids) {
+        int up; if (parent.TryGetValue(pid, out up) && pids.Contains(up)) continue;
+        int id = pid; var key = track + ":" + pid;
+        keys[key] = () => Process_(id, track, key);
+      }
+    };
+    if (want.Contains("g")) add(Program.GamePids(dir), 0);
+    if (want.Contains("d")) add(discord, 1);
+    if (want.Contains("m")) {
+      IDevice dev; string id;
+      if (((IDevices)new MMDeviceEnumerator()).GetDefaultAudioEndpoint(1, 0, out dev) == 0 && dev.GetId(out id) == 0) { // eCapture, eConsole
+        var key = "2:" + id;
+        keys[key] = () => {
+          var iid = typeof(IAudioClient).GUID; object o; int hr = dev.Activate(ref iid, 23, IntPtr.Zero, out o);
+          if (hr != 0) throw new COMException("Activate " + key, hr);
+          return Open(o, 2, key, 0);
+        };
+      }
+    }
+    lock (sources) {
+      for (int i = sources.Count - 1; i >= 0; i--) if (!keys.Remove(sources[i].Key)) { sources[i].Client.Stop(); sources.RemoveAt(i); }
+    }
+    foreach (var k in keys) {
+      try { var s = k.Value(); lock (sources) sources.Add(s); }
+      catch (Exception x) { if (failed.Add(k.Key)) Console.Error.WriteLine(x.Message + " 0x" + Marshal.GetHRForException(x).ToString("x")); }
+    }
+  }
+  static readonly HashSet<string> failed = new HashSet<string>(); // each reported once, tried again at every look
+
+  static long NowFrames() { return clock.ElapsedTicks * Rate / Stopwatch.Frequency; }
+
+  // Moves what a source has into its track, at the time it was heard. False: the source is gone.
+  static bool Read(Source s) {
+    int n;
+    while (true) {
+      int hr = s.Cap.GetNextPacketSize(out n);
+      if (hr != 0) return false;
+      if (n == 0) return true;
+      IntPtr data; int flags; long pos, qpc;
+      hr = s.Cap.GetBuffer(out data, out n, out flags, out pos, out qpc);
+      if (hr < 0) return false;
+      long now = NowFrames(), at = (qpc - startQpc) * Rate / 10000000;
+      if (at < now - Rate || at > now) at = now - n; // no usable time in the packet
+      if (s.Next >= 0 && Math.Abs(at - s.Next) < Rate * 3 / 100) at = s.Next; // the packets of one sound stay joined
+      s.Next = at + n;
+      if ((flags & 2) == 0) { // AUDCLNT_BUFFERFLAGS_SILENT
+        var pcm = new short[n * 2]; Marshal.Copy(data, pcm, 0, pcm.Length);
+        var to = ring[s.Track];
+        for (int i = 0; i < n; i++) {
+          long f = at + i;
+          if (f < written || f >= written + Size) continue;
+          int k = (int)(f % Size) * 2;
+          to[k] += pcm[i * 2]; to[k + 1] += pcm[i * 2 + 1];
+        }
+      }
+      s.Cap.ReleaseBuffer(n);
+    }
+  }
+
+  public static void Run(string dir, string want) {
+    var end = new System.Threading.Thread(() => { try { Console.OpenStandardInput().Read(new byte[1], 0, 1); } catch { } Environment.Exit(0); });
+    end.IsBackground = true; end.Start();
+    clock.Start();
+    startQpc = (long)(Stopwatch.GetTimestamp() * (10000000.0 / Stopwatch.Frequency));
+    double t0 = (DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds;
+    var look = new System.Threading.Thread(() => {
+      while (true) { try { Look(dir, want); } catch (Exception e) { Console.Error.WriteLine(e.Message); } System.Threading.Thread.Sleep(3000); }
+    });
+    look.IsBackground = true; look.Start();
+    var o = Console.OpenStandardOutput();
+    o.Write(BitConverter.GetBytes(t0), 0, 8);
+    var block = new byte[Block * 4 * 3];
+    while (true) {
+      System.Threading.Thread.Sleep(10);
+      lock (sources) for (int i = sources.Count - 1; i >= 0; i--) if (!Read(sources[i])) sources.RemoveAt(i); // opened again at the next look
+      while (NowFrames() - Delay >= written + Block) {
+        int b = 0;
+        foreach (var r in ring) for (int i = 0; i < Block * 2; i++) {
+          int k = (int)(written % Size) * 2 + i; // Size is a multiple of Block: a block never wraps
+          int v = Math.Max(-32768, Math.Min(32767, r[k])); r[k] = 0;
+          block[b++] = (byte)v; block[b++] = (byte)(v >> 8);
+        }
+        o.Write(block, 0, block.Length); // throws when Dexco is gone: the process ends
+        written += Block;
+      }
+      o.Flush();
+    }
   }
 }
-

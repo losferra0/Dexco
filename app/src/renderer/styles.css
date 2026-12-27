@@ -166,6 +166,43 @@ body:not([data-input="pad"]) kbd.pad { display: none; }
 .ach-empty { color: var(--dim); }
 @keyframes rise { from { transform: translateY(.8rem); opacity: 0; } }
 
+/* Clips: the grid on the game page, and the player with its trim bar and audio tracks */
+#clip-count { color: var(--dim); font-weight: 400; }
+#sec-clip { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding-bottom: 5rem; }
+#clip-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 1.1rem; }
+.ctile { position: relative; aspect-ratio: 16 / 9; padding: 0; border: 0; border-radius: 10px; overflow: hidden; background: rgba(255,255,255,.06) center / cover no-repeat; cursor: pointer; outline: 2px solid transparent; outline-offset: 3px; transition: transform .2s var(--ease), outline-color .2s; }
+.ctile.focus { outline-color: var(--fg); transform: scale(1.03); }
+.ctile video { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.ctile small { position: absolute; left: .5rem; bottom: .5rem; padding: .15rem .5rem; border-radius: 5px; background: rgba(0,0,0,.65); color: #fff; font-size: .8rem; }
+#clip { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; gap: 1.1rem; padding: 2rem var(--pad) 1.8rem; background: color-mix(in srgb, var(--bg) 92%, #000); }
+#clip[hidden], #clip [hidden] { display: none; }
+#clip-stage { flex: 1; min-height: 0; display: grid; place-items: center; }
+#clip-video, #clip-img { max-width: 100%; max-height: 100%; min-height: 0; border-radius: 10px; }
+#clip-stage > * { grid-area: 1 / 1; }
+#clip-bar { position: relative; height: 2.4rem; margin: 0 .6rem; border-radius: 8px; background: rgba(255,255,255,.1); cursor: pointer; touch-action: none; }
+#clip-part { position: absolute; inset: 0; background: color-mix(in srgb, var(--accent) 40%, transparent); }
+#clip-now { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--fg); pointer-events: none; }
+#clip-bar button { position: absolute; top: -.25rem; bottom: -.25rem; width: 1.1rem; margin-left: -.55rem; padding: 0; border: 0; border-radius: 6px; background: var(--accent); cursor: ew-resize; outline: 2px solid transparent; outline-offset: 3px; }
+#clip-bar button::after { content: ''; position: absolute; inset: 30% 45%; background: var(--bg); }
+#clip-time { margin: .7rem .1rem 0; color: var(--dim); font-variant-numeric: tabular-nums; }
+#clip-sound { display: flex; align-items: center; gap: 1rem; margin-top: .8rem; color: var(--dim); }
+#clip-tracks { display: flex; gap: .7rem; }
+.ctrack, #clip-btns button:not(.back) { padding: .6rem 1.2rem; border: 0; border-radius: 8px; background: rgba(255,255,255,.1); color: var(--fg); font: inherit; font-weight: 600; cursor: pointer; outline: 2px solid transparent; outline-offset: 3px; }
+.ctrack::before { content: '○'; margin-right: .5rem; }
+.ctrack:not(.on) { color: var(--dim); text-decoration: line-through; }
+.ctrack.on { background: color-mix(in srgb, var(--accent) 28%, transparent); }
+.ctrack.on::before { content: '●'; color: var(--accent); }
+#clip-btns { display: flex; align-items: center; gap: .9rem; }
+#clip-btns .back { position: static; }
+#clip-btns #clip-save:not(.off) { background: var(--accent); color: var(--bg); }
+#clip-save.off { opacity: .55; }
+#clip button.focus { outline-color: var(--fg); }
+#clip-note { margin-left: auto; color: var(--dim); }
+
+/* The badge of the official features (Settings > Marketplace): fixed color, not the theme's */
+.verified { display: inline-flex; align-items: center; gap: .35rem; margin-top: .2rem; color: #4da3ff; font-size: .85rem; font-weight: 600; }
+.verified svg { width: 1.1rem; height: 1.1rem; }
+
 /* While a game runs the launcher stays behind it as a plain black screen. */
 body.ingame { background: #000; cursor: none; }
 body.ingame > * { visibility: hidden !important; }
@@ -287,7 +324,7 @@ body.calm *, body.calm *::before, body.calm *::after { animation-duration: 1ms !
 }
 @keyframes spin-border { to { --spin: 360deg; } }
 
-/* Idle screensaver: the game's Medal clips full screen, only its logo bottom-left. */
+/* Idle screensaver: the game's clips full screen, only its logo bottom-left. */
 #home, .page { transition: opacity .9s ease, translate .9s var(--ease); }
 body.saving #home, body.saving .page, body.saving #winctl { opacity: 0; translate: 0 4rem; }
 #saver { position: fixed; inset: 0; z-index: 30; background: #000; opacity: 0; transition: opacity 1.2s ease; cursor: none; }

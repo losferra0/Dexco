@@ -28,16 +28,26 @@ press the Xbox button, and get an in-game menu, as you would on a real console.
 - A start-up animation plays when Dexco opens.
 - Put the controller on its dock (or turn it off) and Dexco makes way for the Windows desktop; pick it up and Dexco comes back, ready to play. You can turn this off in Settings › Controller.
 - Dexco also has an icon next to the clock (behind the taskbar's arrow): click it to open Dexco again when it's minimized.
-- Shows your Medal clips of the selected game as a screensaver after 10 minutes idle.
 - Interface sounds, interface size, animations and themes are all adjustable.
 
 ### In-game overlay
 Press the **Xbox button** (or Alt+Shift+G) while playing:
-- Resume, change the game's volume, browse achievements, save a Medal clip or screenshot, go back to the library, or close the game.
+- Resume, change the game's volume, browse achievements, save a clip or a screenshot (with Clip installed), go back to the library, or close the game.
 - **The game is paused while the overlay is open**, so your controller moves only the menu. Going back to the library keeps it paused (the story doesn't move on) and mutes it, as on a console. Games with anti-cheat are never paused.
 - **Close game** asks the game to quit first, so it can save, and forces it only if it doesn't respond.
 
 ![Overlay](screenshots/overlay.png)
+
+### Marketplace: features you choose
+Settings › Marketplace lists optional features made by Dexco, marked **Verified**. They are off until you install
+them, Dexco tells you what each one does with your PC first, and you can remove them at any time. Only features that
+ship with Dexco can carry the badge: community themes and integrations can't.
+
+**Clip** is the first one:
+- Saves the last 30 seconds, 1 minute or 2 minutes of play with a key (Alt+F8) or from the in-game overlay.
+- Records only the game's window, up to 1080p at 60 fps, with the game, Discord and your microphone on separate audio tracks.
+- Every game's page shows its clips. Watch them, shorten them from the start or the end, and keep only the audio tracks you want. The original stays as it was.
+- Plays the selected game's clips as a screensaver after 10 minutes idle.
 
 ### Notifications over your game
 - **Achievement unlocked** pop-ups in the game's colors (Steam and Epic).
@@ -99,7 +109,9 @@ It connects to these services, and sends them only what each one needs:
 - **GitHub** (github.com): checks for a new version of Dexco when it starts.
 - **Epic Games**: only if you sign in in Settings › Accounts. You sign in on Epic's own page,
   and the token is stored encrypted on your PC (Windows DPAPI). Sign out in the same place.
-- **Medal**: talks to the Medal app on your own PC (localhost), if you have it installed.
+
+Clips stay on your PC, in Videos\Dexco. While a game runs, Clip keeps its last seconds in memory only, and writes them
+to disk when you ask for a clip. Nothing is recorded until you install it from Settings › Marketplace.
 
 Themes and integrations add no connections of Dexco's own. An integration you turn on can contact only the domains
 it declares, which Dexco shows you before you enable it; a web panel loads the site the integration declares.

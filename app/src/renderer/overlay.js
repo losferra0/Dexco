@@ -15,7 +15,7 @@ const bgUrl = (u) => `url("${u.replace(/\\/g, '/').replace(/"/g, '%22')}")`;
 const clamp = (i, n) => Math.max(0, Math.min(n - 1, i));
 function hours(m) { return m < 60 ? t('{n} min', { n: m }) : t('{n} ore', { n: (m / 60).toLocaleString(locale(), { maximumFractionDigits: 1 }) }); }
 
-// Side card (achievements, Medal) going away: back under the menu card, or down off screen when
+// Side card (achievements, clips) going away: back under the menu card, or down off screen when
 // the whole overlay closes. Every open starts from the menu alone.
 function hideSide(e, down) {
   if (e.hidden || e.dataset.leaving) return;
@@ -52,8 +52,8 @@ function open(info) {
   $('menu').querySelector('[data-act="library"]').hidden = !!info.away; // already there
   $('menu').querySelector('[data-act="volume"]').hidden = info.volume == null; // no audio session (yet)
   if (info.volume != null) showVol(info.volume);
-  $('menu').querySelector('[data-act="media"]').hidden = !info.medal;
-  if (info.medal) { $('k-clip').textContent = info.medal.clip || ''; $('k-shot').textContent = info.medal.shot || ''; }
+  $('menu').querySelector('[data-act="media"]').hidden = !info.clips;
+  if (info.clips) $('k-clip').textContent = info.clips.clip || '';
   $('viewer').hidden = true; $('viewer').replaceChildren();
   $('confirm').hidden = true;
   o.view = 'menu';
@@ -186,7 +186,7 @@ function changeVol(d) {
   L.setVolume(v);
 }
 
-// Medal: save a clip / screenshot, browse this game's ones.
+// Clips: save a clip / screenshot, browse this game's ones.
 async function showMedia() {
   sfx('ok');
   o.view = 'media';
@@ -195,12 +195,13 @@ async function showMedia() {
   $('m-grid').replaceChildren(el('p', 'empty', t('Caricamento…')));
   focusMedia(0, true);
   let list = [];
-  try { list = await L.medalList(); } catch { /* none */ }
+  try { list = await L.clipsList(o.info.id); } catch { /* none */ }
   $('m-count').textContent = list.length ? String(list.length) : '';
   if (!list.length) { $('m-grid').replaceChildren(el('p', 'empty', t('Nessuna clip o screenshot di questo gioco.'))); return; }
   $('m-grid').replaceChildren(...list.map((m, i) => {
     const tile = el('div', 'tile ' + m.type); // not `t`: that is the translate function
     if (m.thumb) tile.style.backgroundImage = bgUrl(m.thumb);
+    else { const v = el('video'); v.preload = 'metadata'; v.muted = true; v.src = m.url + '#t=0.5'; tile.append(v); }
     tile.append(el('span', 'tag', m.type === 'clip' ? t('Clip') : t('Screenshot')));
     tile.dataset.url = m.url; tile.dataset.type = m.type;
     tile.onclick = () => { focusMedia(2 + i, true); view(tile); };
@@ -218,15 +219,16 @@ function focusMedia(i, quiet) {
   list[i].scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 async function capture(kind) {
-  const key = kind === 'clip' ? o.info.medal.clip : o.info.medal.shot;
-  if (!key) {
-    sfx('error');
-    $('m-note').textContent = t('Imposta il tasto screenshot di Medal nelle impostazioni del launcher (lo stesso che usi in Medal).');
-    $('m-note').hidden = false;
-    return;
-  }
+  const note = (text) => { $('m-note').textContent = text; $('m-note').hidden = false; };
+  if (o.saving) return;
+  if (!o.info.clips.live) { sfx('error'); return note(t('Dexco non sta registrando: le clip si salvano mentre un gioco è aperto.')); }
   sfx('ok');
-  await L.medalCapture(kind); // main closes the overlay first, then presses Medal's hotkey
+  o.saving = true;
+  note(t('Salvataggio…'));
+  const ok = await L.clipsCapture(kind).catch(() => false);
+  o.saving = false;
+  if (o.view !== 'media') return;
+  if (ok) showMedia(); else note(t('Salvataggio non riuscito'));
 }
 function view(tile) {
   sfx('ok');

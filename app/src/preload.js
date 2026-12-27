@@ -40,8 +40,20 @@ contextBridge.exposeInMainWorld('launcher', {
   resumeGame: () => ipcRenderer.invoke('game:resume'),
   toLibrary: () => ipcRenderer.invoke('game:library'),
   setVolume: (pct) => ipcRenderer.invoke('game:volume', pct),
-  medalList: () => ipcRenderer.invoke('medal:list'),
-  medalClips: (id) => ipcRenderer.invoke('medal:clips', id),
+  // official features (Settings › Marketplace)
+  featuresList: () => ipcRenderer.invoke('features:list'), // [{ id, name, desc, asks, installed }]
+  featureSet: (id, on) => ipcRenderer.invoke('features:set', id, on),
+  // clips: these answer only while the feature is installed
+  clipsList: (id) => ipcRenderer.invoke('clips:list', id), // [{ type: 'clip' | 'shot', url, thumb, time, own }]
+  clipsCapture: (kind) => ipcRenderer.invoke('clips:capture', kind), // 'clip' | 'shot'; true once saved
+  clipsRead: (url) => ipcRenderer.invoke('clips:read', url),
+  clipsCopy: (url, data) => ipcRenderer.invoke('clips:copy', url, data), // the address of the new file
+  clipsTrash: (url) => ipcRenderer.invoke('clips:trash', url),
+  clipsFolder: () => ipcRenderer.invoke('clips:folder'),
+  // recorder page
+  onRec: (cb) => ipcRenderer.on('rec', (_e, type, data) => cb(type, data)),
+  recState: (live) => ipcRenderer.invoke('rec:state', live),
+  recFile: (data) => ipcRenderer.invoke('rec:file', data),
   themesList: () => ipcRenderer.invoke('themes:list'), // community themes: Pkg[]
   themeCss: () => ipcRenderer.invoke('themes:css'), // CSS of the active community theme ('' if none)
   onThemeChanged: (cb) => { ipcRenderer.on('theme:changed', () => cb()); },
@@ -68,7 +80,6 @@ contextBridge.exposeInMainWorld('launcher', {
   epicStatus: () => ipcRenderer.invoke('epic:status'), // { displayName } | null
   epicLogin: () => ipcRenderer.invoke('epic:login'),
   epicLogout: () => ipcRenderer.invoke('epic:logout'),
-  medalCapture: (kind) => ipcRenderer.invoke('medal:capture', kind), // 'clip' | 'shot'
   // notification page
   onNotify: (cb) => ipcRenderer.on('notify:show', (_e, n) => cb(n)),
   notifyIdle: () => ipcRenderer.invoke('notify:idle'),

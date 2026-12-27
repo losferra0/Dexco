@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Marketplace** (Settings › Marketplace): optional features made by Dexco, marked as verified. Install only the ones you want, and remove them at any time.
+- **Clip**, the first one: saves the last 30 seconds, 1 minute or 2 minutes of play with Alt+F8 or from the overlay, with the game, Discord and your microphone on separate audio tracks.
+- **A Clip tab on every game's page**: watch your clips, shorten them from the start or the end, choose which audio tracks to keep, and save a copy.
+- Clip replaces the Medal hotkeys. Clips you made with Medal are still listed, and are never changed. The overlay's clips and the clip screensaver now need Clip installed.
 - The logo is now centered, with the same margin on both sides.
 
 ## 0.4.1 – 2026-12-27

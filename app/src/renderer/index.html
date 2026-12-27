@@ -63,6 +63,7 @@
       <kbd class="pad g-lb" aria-hidden="true"></kbd>
       <button data-sec="play" role="tab">Gioca</button>
       <button data-sec="ach" role="tab">Obiettivi <span id="ach-count"></span></button>
+      <button data-sec="clip" role="tab" id="tab-clip" hidden>Clip <span id="clip-count"></span></button>
       <kbd class="pad g-rb" aria-hidden="true"></kbd>
     </nav>
     <section id="sec-play" class="sec" data-rise>
@@ -71,6 +72,7 @@
       <div id="detail-stats"></div>
     </section>
     <section id="sec-ach" class="sec" hidden><div id="ach-list"></div></section>
+    <section id="sec-clip" class="sec" hidden><p id="clip-empty" class="ach-empty"></p><div id="clip-grid"></div></section>
   </section>
 
   <div id="winctl"><button data-w="minimize" title="Riduci a icona">&#xE921;</button><button data-w="maximize" title="Ingrandisci">&#xE922;</button><button data-w="close" class="x" title="Chiudi">&#xE8BB;</button></div>
@@ -88,6 +90,22 @@
       </section>
     </div>
   </div>
+
+  <section id="clip" hidden role="dialog" aria-label="Clip">
+    <div id="clip-stage"><video id="clip-video" playsinline></video><img id="clip-img" alt="" hidden></div>
+    <div id="clip-edit" hidden>
+      <div id="clip-bar"><i id="clip-part"></i><i id="clip-now"></i><button id="clip-a" data-c="a" tabindex="-1" aria-label="Inizio della clip"></button><button id="clip-b" data-c="b" tabindex="-1" aria-label="Fine della clip"></button></div>
+      <p id="clip-time"></p>
+      <div id="clip-sound"><span>Tracce audio</span><div id="clip-tracks"></div></div>
+    </div>
+    <div id="clip-btns">
+      <button data-c="play" id="clip-play" tabindex="-1">▶ Guarda</button>
+      <span id="clip-save-box"><button data-c="save" id="clip-save" tabindex="-1">Salva una copia</button></span>
+      <button data-c="del" id="clip-del" tabindex="-1">Elimina</button>
+      <button data-c="close" tabindex="-1" class="back"><span class="g-back" aria-hidden="true"></span>Chiudi</button>
+      <span id="clip-note" role="status"></span>
+    </div>
+  </section>
 
   <div id="launching" class="overlay" hidden><div class="spinner"></div><p id="launch-what">Avvio in corso…</p><h2 id="launch-title"></h2><button class="back" id="launch-cancel"><span class="g-back" aria-hidden="true"></span>Annulla</button></div>
   <div id="ask" class="overlay" hidden>
@@ -110,6 +128,8 @@
   <script src="communityTheme.js"></script>
   <script src="i18n.js"></script>
   <script src="sounds.js"></script>
+  <script src="mp4.js"></script>
   <script src="app.js"></script>
+  <script src="clips.js"></script>
 </body>
 </html>

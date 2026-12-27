@@ -19,6 +19,7 @@ const st = {
   panels: [], // integration panels: [{ id, title, badge }]
   panel: null, // id of the panel page open
   top: -1, // focused panel button in the home header (controller), -1 when on the row
+  features: [], // official ones: [{ id, name, desc, asks, installed }]
   comm: { ints: [], api: {} }, // Settings › Community: integrations and the local endpoint
 };
 const topView = () => st.stack[st.stack.length - 1];
@@ -411,6 +412,7 @@ async function openDetail(g) {
   favLabel();
   $('ach-count').textContent = '';
   $('ach-list').replaceChildren(el('p', 'ach-empty', t('Caricamento obiettivi…')));
+  cl.i = 0; $('tab-clip').hidden = !hasClips(); clipsLoad(g);
   showSection('play', true);
   const shown = openView('detail');
   let list = [];
@@ -440,12 +442,14 @@ function drawAchievements(list) {
 // Sections of the game page, switched with LB/RB (Tab on keyboard).
 function showSection(sec, quiet) {
   det.sec = sec;
-  $('detail').classList.toggle('in-ach', sec === 'ach');
+  $('detail').classList.toggle('in-ach', sec !== 'play');
   for (const b of $('detail-tabs').querySelectorAll('button')) b.classList.toggle('on', b.dataset.sec === sec);
   $('sec-play').hidden = sec !== 'play';
   $('sec-ach').hidden = sec !== 'ach';
-  for (const x of [$('sec-play'), $('sec-ach')]) x.classList.toggle('enter', !quiet); // page open animates them itself
+  $('sec-clip').hidden = sec !== 'clip';
+  for (const x of [$('sec-play'), $('sec-ach'), $('sec-clip')]) x.classList.toggle('enter', !quiet); // page open animates them itself
   if (sec === 'play') { $('detail-play').classList.add('focus'); if (!quiet) $('detail-play').focus({ preventScroll: true }); }
+  else if (sec === 'clip') clipFocus(cl.i, true);
   else { $('sec-ach').scrollTop = 0; setAchFocus(0); }
 }
 function setAchFocus(i) {
@@ -582,6 +586,7 @@ L.onGameState?.(({ id, state }) => {
     return;
   }
   if (state === 'stuck') { toast(t('{game} non si lascia chiudere: chiudilo dal gioco.', { game: g?.title || t('Il gioco') })); return; }
+  if ((state === 'closed' || state === 'exited') && st.cur?.id === id) clipsLoad(st.cur); // clips made while playing
   if (state === 'closed') { nowPlaying(null); toast(t('{game} è stato chiuso.', { game: g?.title || t('Il gioco') })); return; }
   if (state === 'running' && st.playing?.id === id) { nowPlaying(null); st.launching = id; } // resumed
   if (id !== st.launching) return;
@@ -640,10 +645,12 @@ const SICON = {
   sound: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
   account: '<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c.8-3.6 3.8-5.5 7.5-5.5s6.7 1.9 7.5 5.5"/>',
   info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8v.4"/>',
+  market: '<path d="M4.5 9.5 6 4.5h12l1.5 5a2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0zM6 12v7.5h12V12"/>',
+  clips: '<rect x="3" y="6.5" width="13" height="11" rx="2.5"/><path d="M16 10.5l4.5-2.5v8L16 13.5"/>',
   community: '<path d="M9.5 4.5h5v3a2.5 2.5 0 0 1-5 0zM4.5 14.5h5v3a2.5 2.5 0 0 1-5 0zM14.5 14.5h5v3a2.5 2.5 0 0 1-5 0zM12 10v2.5M7 14.5v-2h10v2"/>',
 };
 const REFRESH_STEPS = [5, 10, 15, 30, 60];
-const MEDAL_KEYS = ['', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12', 'Alt+F8', 'Alt+F9', 'Alt+F10', 'Ctrl+F8', 'Ctrl+F9'];
+const CLIP_KEYS = ['', 'F6', 'F7', 'F8', 'F9', 'F10', 'Alt+F8', 'Alt+F9', 'Alt+F10', 'Ctrl+F8', 'Ctrl+F9'];
 const mins = (m) => (m < 60 ? t('{n} min', { n: m }) : m % 60 ? t('{h} h {m} min', { h: Math.floor(m / 60), m: m % 60 }) : t(m === 60 ? '{n} ora' : '{n} ore', { n: m / 60 }));
 const sset = { cat: 0, row: 0, pane: 'rows' };
 
@@ -660,7 +667,6 @@ function settingCats() {
       toggle(t('Avvio con Windows'), t('Apri il launcher all’accensione del PC.'), 'autostart'),
       toggle(t('Schermo intero'), t('Occupa tutto lo schermo, come una console.'), 'fullscreen'),
       toggle(t('Animazione di avvio'), t('Il logo animato all’apertura del launcher.'), 'intro'),
-      choice(t('Salvaschermo'), t('Dopo quanto tempo senza usare il launcher partono le clip Medal del gioco selezionato.'), 'saverMinutes', [[0, t('Mai')], ...[5, 10, 20, 30].map((m) => [m, t('dopo {t}', { t: mins(m) })])]),
       choice(t('Aggiorna le librerie'), t('Ogni quanto cercare giochi installati o rimossi.'), 'refreshMinutes', REFRESH_STEPS.map((m) => [m, t('ogni {n} min', { n: m })])),
       { type: 'action', label: t('Aggiorna ora'), desc: t('Rileggi subito Steam, Epic, Xbox, EA e Ubisoft.'), btn: t('Aggiorna'), run: () => { closeSettings(); refresh(); } },
       { type: 'action', label: t('Esci dal launcher'), btn: t('Esci'), danger: true, run: () => L.quit() },
@@ -691,9 +697,15 @@ function settingCats() {
       { type: 'action', label: t('Anteprima menu in gioco'), desc: t('Apre l’overlay con il gioco selezionato, senza avviarlo.'), btn: t('Prova'), run: () => L.previewOverlay(byId(st.focusId)?.id || st.home[0]?.id) },
       toggle(t('Metti in pausa il gioco nel menu e in libreria'), t('Con l’overlay aperto o in libreria il gioco si ferma fino a quando riprendi, così non riceve nemmeno i comandi del controller. Non vale per i giochi con anti-cheat.'), 'freezeAway'),
       toggle(t('Silenzia il gioco in libreria'), t('Quando torni alla libreria dall’overlay, l’audio del gioco si ferma fino a quando riprendi.'), 'muteAway'),
-      choice(t('Medal: tasto clip'), t('Lo stesso tasto impostato in Medal.'), 'medalClipKey', MEDAL_KEYS.map((k) => [k, k || t('Nessuno')])),
-      choice(t('Medal: tasto screenshot'), t('Lo stesso tasto impostato in Medal.'), 'medalShotKey', MEDAL_KEYS.map((k) => [k, k || t('Nessuno')])),
     ] },
+    ...(hasClips() ? [{ id: 'clips', label: t('Clip'), rows: () => [
+      choice(t('Durata delle clip'), t('Quanti degli ultimi secondi di gioco salvare.'), 'clipSeconds', [30, 60, 120].map((n) => [n, n < 60 ? t('{n} secondi', { n }) : mins(n / 60)])),
+      choice(t('Tasto per salvare una clip'), t('Funziona mentre giochi. Dal controller: menu in gioco, Clip e screenshot, Salva clip.'), 'clipKey', CLIP_KEYS.map((k) => [k, k || t('Nessuno')])),
+      toggle(t('Registra Discord'), t('Su una traccia a parte: la puoi togliere da ogni clip. Vale per l’app di Discord, non per Discord nel browser.'), 'clipDiscord'),
+      toggle(t('Registra il microfono'), t('Su una traccia a parte: la puoi togliere da ogni clip.'), 'clipMic'),
+      choice(t('Salvaschermo'), t('Dopo quanto tempo senza usare il launcher partono le clip del gioco selezionato.'), 'saverMinutes', [[0, t('Mai')], ...[5, 10, 20, 30].map((m) => [m, t('dopo {t}', { t: mins(m) })])]),
+      { type: 'action', label: t('Cartella delle clip'), desc: t('In Video, dentro Dexco: una cartella per ogni gioco.'), btn: t('Apri'), run: () => L.clipsFolder() },
+    ] }] : []),
     { id: 'controller', label: t('Controller'), rows: () => [
       toggle(t('Inverti A e B'), t('Conferma con B e torna indietro con A, come sulle console Nintendo. Vale anche nell’overlay.'), 'swapAB'),
       toggle(t('Desktop quando il controller si scollega'), t('Quando riponi il controller sulla base, Dexco lascia il posto al desktop; quando lo riprendi torna in primo piano. Un gioco in corso non viene toccato.'), 'padDesktop'),
@@ -723,6 +735,7 @@ function settingCats() {
         : { type: 'action', label: 'Epic Games', desc: t('Accedi per vedere i tuoi obiettivi Epic (la password la scrivi sulla pagina di Epic).'), btn: t('Accedi'), run: epicLogin },
       { type: 'info', label: 'Steam, Xbox, EA, Ubisoft', desc: t('Letti dal PC, nessun accesso richiesto.'), value: t('Automatico') },
     ] },
+    { id: 'market', label: t('Marketplace'), rows: marketRows },
     { id: 'community', label: t('Community'), rows: communityRows },
     { id: 'info', label: t('Informazioni'), rows: () => [
       { type: 'info', label: 'Dexco', value: appInfo.version ? t('versione {v}', { v: appInfo.version }) : '' },
@@ -780,21 +793,22 @@ L.onIntegrations?.(() => loadCommunity());
 // Consent: the permissions in plain words (plus the game events every integration gets); enabled only on yes.
 async function integrationOn(i) {
   const lines = [...(i.permissions || []).map(([k, p]) => t(k, p)), t('Sapere quale gioco avvii')];
-  // The community theme is switched off while the consent is on screen, so it cannot hide or relabel it.
-  // A media query (not style.disabled) survives the theme's CSS being reloaded meanwhile.
-  const theme = document.getElementById('community-theme');
-  const media = theme?.getAttribute('media');
-  theme?.setAttribute('media', 'not all');
-  let yes;
-  try { yes = await ask(t('Attivare {name}?', { name: i.name }), lines.map((l) => '• ' + l).join('\n'), t('Attiva')); } finally {
-    if (theme) { if (media == null) theme.removeAttribute('media'); else theme.setAttribute('media', media); }
-  }
-  if (!yes) return;
+  if (!await consent(t('Attivare {name}?', { name: i.name }), lines, t('Attiva'))) return;
   try { await L.integrationEnable(i.id, i.requested); } catch (e) {
     const err = String(e?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
     toast(t('Impossibile attivare {name}: {error}', { name: i.name, error: t(err) })); // main's reasons are DICT keys
   }
   await loadCommunity();
+}
+async function consent(title, lines, yes) {
+  // The community theme is switched off while the consent is on screen, so it cannot hide or relabel it.
+  // A media query (not style.disabled) survives the theme's CSS being reloaded meanwhile.
+  const theme = document.getElementById('community-theme');
+  const media = theme?.getAttribute('media');
+  theme?.setAttribute('media', 'not all');
+  try { return await ask(title, lines.map((l) => '• ' + l).join('\n'), yes); } finally {
+    if (theme) { if (media == null) theme.removeAttribute('media'); else theme.setAttribute('media', media); }
+  }
 }
 async function integrationOff(i) {
   try { await L.integrationDisable(i.id); } catch { /* shown as it is */ }
@@ -836,6 +850,7 @@ function applySettings() {
   if (topView() === 'main') homeFocus(st.hIdx, true);
 }
 
+const VERIFIED = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 1.5l2.6 2.2 3.4-.3.9 3.3 2.9 1.8-1.3 3.2 1.3 3.2-2.9 1.8-.9 3.3-3.4-.3L12 22l-2.6-2.3-3.4.3-.9-3.3-2.9-1.8 1.3-3.2-1.3-3.2 2.9-1.8.9-3.3 3.4.3z"/><path d="m8 12 2.7 2.7L16 9.4" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'; // only for official features (marketRows)
 function drawSettings() {
   const cats = settingCats();
   sset.cat = clamp(sset.cat, cats.length);
@@ -857,6 +872,7 @@ function drawSettings() {
     b.tabIndex = -1;
     const t = el('div', 'stext');
     t.append(el('b', null, r.label));
+    if (r.verified) { const v = el('span', 'verified', window.t('Verificato · fatto da Dexco')); v.insertAdjacentHTML('afterbegin', VERIFIED); t.append(v); }
     if (r.desc) t.append(el('small', null, r.desc));
     b.append(t, control(r));
     b.onclick = (e) => { sset.row = i; sset.pane = 'rows'; const d = e.target.closest('[data-d]')?.dataset.d; const sw = e.target.closest('[data-v]')?.dataset.v; if (sw != null && r.type === 'color') { sfx('tab'); r.set(sw); } else rowAct(r, d ? Number(d) : undefined); };
@@ -949,15 +965,20 @@ function act(a) {
   if (st.busy) return;
   const v = topView();
   if (v === 'settings') return settingsAct(a);
+  if (v === 'clip') return clipAct(a);
   if (v === 'panel') { if (a === 'back') back(); return; } // the panel page has the keyboard; this is the pad
   if (a === 'settings') return openSettings();
   if (a === 'refresh') return refresh();
   if (v === 'detail') {
     const c = 2; // matches #ach-list grid columns
-    if (a === 'prevTab' || a === 'nextTab') { sfx('tab'); showSection(det.sec === 'play' ? 'ach' : 'play'); }
+    if (a === 'prevTab' || a === 'nextTab') {
+      const secs = [...$('detail-tabs').querySelectorAll('button:not([hidden])')].map((b) => b.dataset.sec);
+      sfx('tab'); showSection(secs[(secs.indexOf(det.sec) + (a === 'nextTab' ? 1 : -1) + secs.length) % secs.length]);
+    }
     else if (a === 'back') back();
     else if (a === 'search') toggleFav(); // Y / triangle
     else if (det.sec === 'play') { if (a === 'ok') launch(); }
+    else if (det.sec === 'clip') clipGridAct(a);
     else if (a === 'up' || a === 'down') setAchFocus(det.i + (a === 'up' ? -c : c));
     else if (a === 'left' || a === 'right') setAchFocus(det.i + (a === 'left' ? -1 : 1));
     return;
@@ -1156,7 +1177,7 @@ L.onPadPresence?.((what) => { saverWake(); if (what === 'sleep') padSleep(); els
 document.addEventListener('visibilitychange', () => { if (asleep && !document.hidden) padWake(); });
 
 // ---------- idle screensaver ----------
-// Left alone on a game (its page, or focused in home): its Medal clips play full screen, muted, one after
+// Left alone on a game (its page, or focused in home): its clips play full screen, muted, one after
 // another, with only its logo bottom-left. Games without clips: nothing. Any input ends it.
 const CLIP_MAX = 25 * 1000; // long clips are cut
 const saver = { t: null, on: false, list: [], i: 0, next: null, cur: 0 };
@@ -1171,7 +1192,7 @@ async function saverStart() {
   const view = topView();
   const g = view === 'detail' ? st.cur : view === 'main' ? st.home[st.hIdx] : null;
   if (!g || st.launching || st.busy || st.ask || body.classList.contains('ingame') || document.hidden) return saverArm();
-  const clips = await L.medalClips?.(g.id).catch(() => []) || [];
+  const clips = (hasClips() ? await L.clipsList(g.id).catch(() => []) : []).filter((m) => m.type === 'clip');
   if (!clips.length || topView() !== view) return saverArm();
   for (let i = clips.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [clips[i], clips[j]] = [clips[j], clips[i]]; }
   Object.assign(saver, { on: true, list: clips, i: 0 });
