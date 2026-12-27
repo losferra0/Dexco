@@ -1,12 +1,13 @@
 # Renders the logo in 3D and writes every icon from it: a row of game covers, the last one makes the D.
 # Run from app/ after `pip install bpy pillow numpy`:  python build/icon.py
-import io, math, os, struct, tempfile
+import io, os, struct, tempfile
 import bpy, numpy as np
 from mathutils import Vector
 from PIL import Image, ImageDraw
 
 APP = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 RED = {'c1': '#cf1a12', 'c2': '#e62218', 'c3': '#ff2c1f'}
+LIGHTS = [((-2, 8, 4), 3, 1500), ((9, 5, 1.5), 3, 700), ((-9, 2, 2), 3, 300), ((0, -9, 7), 12, 200, False)]  # place, size, energy, reflected or not: above, right, left, below
 K = .5523  # Bezier handle length for a quarter circle
 
 
@@ -23,11 +24,11 @@ def bowl(x, right, r, hx, hy):
             ((x, b-r), (x, b-k), (x, b-r)), ((x, a+r), (x, a+r), (x, a+k))]
 
 
-BIG = dict(parts={'c1': bar(162, 66, 33), 'c2': bar(280, 110, 36), 'c3': bowl(442, 822, 36, 228, 186)},
-           yaw=-24, pitch=14, depth=.55, bevel=.24, width=9.7, rough=.37, coat=.2, key=2500, rim=1000)
-# 16 to 32 px: one bar instead of two, larger and flatter
+BIG = dict(parts={'c1': bar(202, 66, 33), 'c2': bar(300, 110, 36), 'c3': bowl(442, 822, 36, 228, 186)},
+           bevel=.3, width=9.7, rough=.32, coat=.4)
+# 16 to 32 px: one bar instead of two, larger
 SMALL = dict(parts={'c2': bar(212, 130, 36), 'c3': bowl(412, 832, 60, 250, 200)},
-             yaw=-18, pitch=12, depth=.4, bevel=.2, width=8.3, rough=.5, coat=0, key=2900, rim=1300)
+             bevel=.3, width=8.3, rough=.45, coat=0)
 
 
 def linear(h):
@@ -35,11 +36,11 @@ def linear(h):
     return [f(int(h[i:i+2], 16) / 255) for i in (1, 3, 5)] + [1]
 
 
-def light(at, size, energy):
+def light(at, size, energy, reflected=True):
     l = bpy.data.lights.new('light', 'AREA')
     l.energy, l.size, l.color = energy, size, (1, .8, .74)
     o = bpy.data.objects.new('light', l)
-    o.location = at
+    o.location, o.visible_glossy = at, reflected
     o.rotation_euler = (-Vector(at)).to_track_quat('-Z', 'Y').to_euler()
     bpy.context.scene.collection.objects.link(o)
 
@@ -48,20 +49,20 @@ def render(v, size, samples, shift=(0, 0), only=None):
     """The mark on a transparent ground. only: one part, still lit and shaded by the others."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sc = bpy.context.scene
-    pivot = bpy.data.objects.new('pivot', None)
-    pivot.rotation_mode = 'YXZ'  # yaw first: the bars stay upright
-    pivot.rotation_euler = (math.radians(v['pitch']), math.radians(v['yaw']), 0)
-    sc.collection.objects.link(pivot)
     for name, points in v['parts'].items():
         cu = bpy.data.curves.new(name, 'CURVE')
         cu.dimensions, cu.fill_mode, cu.resolution_u = '2D', 'BOTH', 48
         s = cu.splines.new('BEZIER')
         s.bezier_points.add(len(points) - 1)
         s.use_cyclic_u = True
-        for bp, p in zip(s.bezier_points, points):
+        for i, (bp, p) in enumerate(zip(s.bezier_points, points)):
+            # a handle left on its point is a straight side: put it a third of the way, or the edge gets wrong normals
+            before, after = points[i-1][0], points[(i+1) % len(points)][0]
+            third = lambda to: tuple(a + (b - a) / 3 for a, b in zip(p[0], to))
+            p = (p[0], third(before) if p[1] == p[0] else p[1], third(after) if p[2] == p[0] else p[2])
             bp.handle_left_type = bp.handle_right_type = 'FREE'
             bp.co, bp.handle_left, bp.handle_right = [((x - 512) / 100, (512 - y) / 100, 0) for x, y in p]
-        cu.extrude, cu.bevel_depth, cu.bevel_resolution, cu.offset = v['depth'] - v['bevel'], v['bevel'], 10, -v['bevel']
+        cu.extrude, cu.bevel_depth, cu.bevel_resolution, cu.offset = v['bevel'], v['bevel'], 10, -v['bevel']
         m = bpy.data.materials.new(name)
         m.use_nodes = True
         b = m.node_tree.nodes['Principled BSDF'].inputs
@@ -69,15 +70,15 @@ def render(v, size, samples, shift=(0, 0), only=None):
         b['Roughness'].default_value, b['Coat Weight'].default_value, b['Coat Roughness'].default_value = v['rough'], v['coat'], .12
         cu.materials.append(m)
         o = bpy.data.objects.new(name, cu)
-        o.parent, o.visible_camera = pivot, only in (None, name)
+        o.visible_camera = only in (None, name)
         sc.collection.objects.link(o)
-    light((-4, 10, 9), 5, v['key'])
-    light((10, 4, -2), 5, v['rim'])
-    light((2, -9, 6), 6, 250)
+    for l in LIGHTS:
+        light(*l)
     cam = bpy.data.cameras.new('camera')
-    cam.lens, cam.shift_x, cam.shift_y = 110, -shift[0], shift[1]
+    cam.type, cam.ortho_scale = 'ORTHO', v['width']  # straight on: no tilt, no perspective
+    cam.shift_x, cam.shift_y = -shift[0], shift[1]
     sc.camera = bpy.data.objects.new('camera', cam)
-    sc.camera.location = (0, 0, v['width'] * cam.lens / cam.sensor_width)
+    sc.camera.location = (0, 0, 30)
     sc.collection.objects.link(sc.camera)
     sc.world = bpy.data.worlds.new('world')
     sc.world.use_nodes = True
@@ -102,13 +103,8 @@ def beside(im):
 
 def centered(v):
     """Shift that leaves the same area of ground on the left and on the right, and the same margin above and below."""
-    x = y = 0
-    for _ in range(2):  # the second pass takes up the change of perspective
-        im = render(v, 512, 4, (x, y))
-        left, right, rows = beside(im)
-        x += (right - left) / 2 / len(rows) / 512
-        y += (511 - rows[-1] - rows[0]) / 2 / 512
-    return x, y
+    left, right, rows = beside(render(v, 1024, 4))
+    return (right - left) / 2 / len(rows) / 1024, (1023 - rows[-1] - rows[0]) / 2 / 1024
 
 
 def tile(mark, size, radius=.22):
