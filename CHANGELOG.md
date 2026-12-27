@@ -1,11 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.5.1 – 2026-12-27
 
 - **Dexco 3D**, a new theme in the Marketplace: black and red, with raised buttons lit like the logo, in the launcher, the in-game menu and the notifications. Installing it puts it on; Settings › Appearance changes it back. Without it Dexco looks the same as before.
 - Clips are now recorded at 60 frames per second on any screen. On a 75 Hz screen they came out at about 37.
 - Saving a clip no longer leaves a short freeze in the next one.
 - In-game menu: with many clips, the tiles no longer overlap.
+- The update window no longer cuts the list of changes in the middle of a word.
 - With the start-up animation switched off, Dexco could stay on a black window. Fixed.
 - Over light game art, the clock, the settings and window buttons, the title and the stats are now easy to read, in every theme. Other art looks the same as before.
 - **The logo is now 3D**: red and shaded, on black, in the icon and in the start-up animation. The space on its left and on its right is the same.
