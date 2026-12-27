@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.1 – 2026-12-27
 
 - **New logo**: a row of game covers that together make the D of Dexco. The icon and the start-up animation both use it.
 - **Dexco in the notification area**: an icon next to the clock (behind the taskbar's arrow) opens Dexco again when it is minimized, or the in-game menu while you play. Right-click it to open or quit.
