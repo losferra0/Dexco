@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The logo is now centered, with the same margin on both sides.
+
 ## 0.4.1 – 2026-12-27
 
 - **New logo**: a row of game covers that together make the D of Dexco. The icon and the start-up animation both use it.
