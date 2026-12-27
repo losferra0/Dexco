@@ -1,8 +1,8 @@
 'use strict';
-// UI sounds: real recordings (sounds/*.ogg), one for each kind of action. sfx(name) plays it.
+// UI sounds (sounds/*.ogg, made by build/sounds.py), one for each kind of action. sfx(name) plays it.
 // Turned off with localStorage 'sounds' = '0'.
 const SOUNDS = {
-  move: 5, // the focus moves: takes of the same soft key, never the same one twice in a row
+  move: 5, // the focus moves: takes of the same soft tick, never the same one twice in a row
   step: 3, // a notch: a value, the volume, a clip's cut
   tab: 1, // another tab, category, filter or order
   ok: 1, back: 1, // a button pressed; a "no" or a step back
@@ -34,7 +34,6 @@ const sfx = (() => {
       out.gain.value = 0.5 * (Number(localStorage.getItem('soundVolume') ?? 100) / 100);
       const src = ctx.createBufferSource();
       src.buffer = buffer;
-      if (n > 1) src.playbackRate.value = 0.97 + Math.random() * 0.06;
       src.connect(out);
       src.start();
     } catch { /* audio unavailable */ }

@@ -7,7 +7,7 @@ const dir = path.join(__dirname, '..', 'src', 'renderer');
 const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
 const SOUNDS = new Function(`${read('sounds.js').match(/const SOUNDS = \{[\s\S]*?\n\};/)[0]} return SOUNDS;`)();
 
-test('every sound has its recordings, and nothing else is shipped', () => {
+test('every sound has its files, and nothing else is shipped', () => {
   const files = Object.entries(SOUNDS).flatMap(([k, n]) => (n > 1 ? Array.from({ length: n }, (_, i) => `${k}${i + 1}.ogg`) : [`${k}.ogg`]));
   assert.deepEqual(fs.readdirSync(path.join(dir, 'sounds')).filter((f) => f.endsWith('.ogg')).sort(), files.sort());
 });
