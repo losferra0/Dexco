@@ -58,7 +58,7 @@ An `.svg` that contains `<script`, an `on...=` attribute, `javascript:` or `<for
 
 ## Themes
 
-A theme restyles the launcher, the overlay and the notifications. Pick it in Settings › Appearance › Theme › "Della community" (community), then choose the theme. Changes to the theme folder are picked up while Dexco is running.
+A theme restyles the launcher, the overlay and the notifications. Pick it in Settings › Appearance › Theme › Installed, then choose the theme. Changes to the theme folder are picked up while Dexco is running.
 
 ### `theme.json`
 

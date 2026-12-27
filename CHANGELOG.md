@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Dexco 3D**, a new theme in the Marketplace: black and red, with raised buttons lit like the logo, in the launcher, the in-game menu and the notifications. Installing it puts it on; Settings › Appearance changes it back. Without it Dexco looks the same as before.
 - Clips are now recorded at 60 frames per second on any screen. On a 75 Hz screen they came out at about 37.
 - Saving a clip no longer leaves a short freeze in the next one.
 - In-game menu: with many clips, the tiles no longer overlap.

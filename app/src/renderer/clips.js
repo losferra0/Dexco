@@ -308,7 +308,7 @@ async function featuresLoad() {
   try { st.features = await L.featuresList(); } catch { /* keep what was shown */ }
   if (topView() === 'settings') drawSettings();
 }
-const OPTIONS = { clips: 'Clip', medal: 'Clip', breaks: 'Notifiche', epic: 'Account' }; // where an installed feature's settings are
+const OPTIONS = { clips: 'Clip', medal: 'Clip', breaks: 'Notifiche', epic: 'Account', 'dexco-3d': 'Aspetto' }; // where an installed feature's settings are
 let fresh = null; // the feature just installed, for the row's animation
 // Installing and removing adds and drops a category: the one on screen is found again by name, not by position.
 function settingsTo(id) { sset.cat = settingCats().findIndex((c) => c.id === id); sset.row = 0; drawSettings(); }
@@ -319,6 +319,8 @@ async function featureSet(f, on) {
   try { st.features = await L.featureSet(f.id, on); } catch { toast(t('Impossibile salvare le impostazioni')); return; }
   sfx(on ? 'ok' : 'back');
   if (f.id === 'epic') st.epic = on ? await L.epicStatus().catch(() => null) : null;
+  if (f.theme && on) await save({ theme: 'community', communityTheme: f.id }); // installed to be seen: put it on
+  else if (f.theme && st.settings.communityTheme === f.id) await save({ communityTheme: null, ...(st.settings.theme === 'community' ? { theme: 'game' } : {}) });
   fresh = on ? f.id : null;
   if (topView() === 'settings') { settingsTo('market'); sset.row = row; drawSettings(); }
   fresh = null;
@@ -329,7 +331,7 @@ async function featureSet(f, on) {
 }
 const marketRows = () => st.features.map((f) => ({
   type: 'action', verified: true, icon: f.id, fresh: fresh === f.id, label: t(f.name), desc: t(f.desc),
-  where: f.installed && (OPTIONS[f.id] ? t('Installata. Le opzioni sono in Impostazioni › {where}.', { where: t(OPTIONS[f.id]) }) : t('Installata.')),
+  where: f.installed && (f.theme ? t('Installato. Per cambiare tema: Impostazioni › {where}.', { where: t(OPTIONS[f.id]) }) : OPTIONS[f.id] ? t('Installata. Le opzioni sono in Impostazioni › {where}.', { where: t(OPTIONS[f.id]) }) : t('Installata.')),
   btn: f.installed ? t('Togli') : t('Installa'), tone: f.installed ? 'quiet' : 'go', run: () => featureSet(f, !f.installed),
 }));
 featuresLoad();

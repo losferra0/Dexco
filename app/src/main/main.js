@@ -16,7 +16,7 @@ const medal = require('./medal');
 const overlay = require('./overlay');
 const { lockWindow } = require('./lockWindow');
 const gamepad = require('./gamepad');
-const { scanDir, describePermissions } = require('./community/manifest');
+const { scanDir, readPackage, describePermissions } = require('./community/manifest');
 const communityThemes = require('./community/themes');
 const localApi = require('./community/localApi');
 const integrations = require('./community/host');
@@ -74,7 +74,11 @@ function communityDir(sub) {
   try { fs.mkdirSync(dir, { recursive: true }); } catch { /* read-only disk: scans just find nothing */ }
   return dir;
 }
-const listThemes = () => scanDir('theme', communityDir('themes'), app.getVersion());
+// The official themes installed from the Marketplace, then the folders in themes\<id> (an official id wins).
+function listThemes() {
+  const own = features.list().filter((f) => f.theme && f.installed).map((f) => ({ ...readPackage('theme', path.join(__dirname, '..', 'themes', f.id)), official: true }));
+  return [...own, ...scanDir('theme', communityDir('themes'), app.getVersion()).filter((p) => !own.some((o) => o.id === p.id))];
+}
 const activeTheme = () => (settings.theme === 'community' && settings.communityTheme ? listThemes().find((p) => p.id === settings.communityTheme && p.ok) || null : null);
 
 // Colors for the overlay and notifications: the fixed theme (built-in or community), or the game's.

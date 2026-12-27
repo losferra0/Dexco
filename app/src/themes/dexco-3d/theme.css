@@ -1,0 +1,118 @@
+/* Dexco 3D: the logo's material on the interface. Black ground, pieces raised from it and lit from above.
+   Red is kept for what is selected or active; everything else that can be pressed is the same piece in black.
+   The main action has the logo's own shape: two bars, then a D. */
+:root {
+  --dim: rgba(247, 243, 242, .64);
+  --red: linear-gradient(176deg, #ff4334 0%, #e3241a 36%, #c91c13 70%, #a8150d 100%);
+  --red-lit: inset 0 1px 1px rgba(255, 222, 216, .85), inset 1px 0 1px rgba(255, 190, 180, .4), inset 0 -.18rem .25rem rgba(74, 5, 1, .6), 0 .5rem 1.1rem rgba(0, 0, 0, .55);
+  --black: linear-gradient(176deg, #2d2928 0%, #1d1a1a 42%, #131111 100%);
+  --black-lit: inset 0 1px 1px rgba(255, 255, 255, .24), inset 1px 0 1px rgba(255, 255, 255, .07), inset 0 -.16rem .22rem rgba(0, 0, 0, .6), 0 .4rem 1rem rgba(0, 0, 0, .5);
+  --slab: linear-gradient(176deg, #1c1918 0%, #110f0f 30%, #0b0a0a 100%);
+  --slab-lit: inset 0 1px 1px rgba(255, 255, 255, .32), inset 1px 0 1px rgba(255, 255, 255, .09), inset 0 -.2rem .35rem rgba(0, 0, 0, .7), 0 1.5rem 4rem rgba(0, 0, 0, .65);
+  --well: inset 0 .12rem .3rem rgba(0, 0, 0, .85), inset 0 -1px 0 rgba(255, 255, 255, .1);
+  --tube: 0 0 0 1px #6d0d08, 0 0 0 .1rem #d3221a, 0 -.05rem 0 .16rem #ff9d92, 0 0 0 .26rem #ec281d, 0 .08rem 0 .33rem #b3170f, 0 0 0 .37rem #640b06, 0 1.4rem 2.2rem rgba(0, 0, 0, .7);
+  --bowl: .55rem 2.6rem 2.6rem .55rem / .55rem 50% 50% .55rem;
+}
+
+/* ---- launcher ---- */
+#home, .page, #panel.page { background: linear-gradient(to bottom, #120e0e, #050404 70%); }
+.row-label { text-transform: none; letter-spacing: 0; font-size: 1.05rem; }
+.back, .page-top .back { background: var(--black); box-shadow: var(--black-lit); backdrop-filter: none; }
+.back:hover { background: linear-gradient(176deg, #3b3534, #262222 45%, #181515); }
+
+#settings-btn { width: 2.5rem; height: 2.5rem; margin: -.4rem 0; padding: 0; border-radius: 50%; background: var(--black); color: var(--fg); box-shadow: var(--black-lit); }
+#home:has(.hbg.bright:last-child) #settings-btn:not(:empty)::before { content: none; }
+#home:has(.hbg.bright:last-child) :is(#clock, #status:not(:empty))::before { background: var(--black); box-shadow: var(--black-lit); }
+
+/* Covers: thick, with the light on their edge. The focused one sits in a red tube. */
+.card { border-radius: .75rem; opacity: .72; box-shadow: 0 .7rem 1.4rem rgba(0, 0, 0, .55); transition: transform .3s var(--ease), opacity .3s, box-shadow .2s; }
+.card::before, .ctile::before, .tile::before {
+  content: ''; position: absolute; inset: 0; z-index: 1; border-radius: inherit; pointer-events: none;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, .5), inset 1px 0 1px rgba(255, 255, 255, .16), inset 0 -.2rem .3rem rgba(0, 0, 0, .5);
+}
+.card.focus { opacity: 1; outline-color: transparent; box-shadow: var(--tube); }
+.card.lib { background: var(--slab); }
+.lib-icon { width: 4.4rem; height: 4.4rem; opacity: 1; background: url(img/mark.png) center / contain no-repeat; }
+.card .star { background: var(--black); box-shadow: var(--black-lit); }
+.card .quick { background: var(--red); color: #fff; box-shadow: var(--red-lit); }
+
+/* Play: the logo. Two bars (drawn beside the button), then the D. */
+.play {
+  position: relative; margin-left: 2.1rem; padding: 1.05rem 3.4rem 1.05rem 2rem; border-radius: var(--bowl);
+  background: var(--red); color: #fff; box-shadow: var(--red-lit); transform-origin: -2.1rem 50%;
+}
+.play::before, .play::after { content: ''; position: absolute; top: 0; bottom: 0; background: var(--red); box-shadow: var(--red-lit); }
+.play::before { left: -2.1rem; width: .62rem; border-radius: 99rem; }
+.play::after { left: -1.2rem; width: .9rem; border-radius: .4rem; }
+.play.focus, .play:hover { outline-color: transparent; transform: scale(1.04); filter: brightness(1.08); }
+.play.focus, .play.focus::before, .play.focus::after { box-shadow: var(--red-lit), 0 0 0 .1rem #ffe3de; }
+.play:active { transform: scale(.99); }
+#detail-tabs button.on::after { height: .3rem; bottom: -.45rem; border-radius: 99rem; background: var(--red); box-shadow: inset 0 1px 1px rgba(255, 222, 216, .8), inset 0 -1px 1px rgba(74, 5, 1, .6); }
+
+/* Rows, chips and controls */
+.ach.focus, .ach:hover { background: var(--black); box-shadow: var(--black-lit); }
+#lib-chips button, #lib-sort { background: var(--black); box-shadow: var(--black-lit); padding: .45rem 1.05rem; }
+#lib-sort:hover { background: linear-gradient(176deg, #3b3534, #262222 45%, #181515); }
+#lib-chips button.on { background: var(--red); color: #fff; box-shadow: var(--red-lit); }
+.pn-btn { background: var(--black); box-shadow: var(--black-lit); }
+.ctile { box-shadow: 0 .6rem 1.2rem rgba(0, 0, 0, .5); }
+.ctile.focus { outline-color: transparent; box-shadow: var(--tube); }
+.ctrack, #clip-btns button:not(.back) { background: var(--black); box-shadow: var(--black-lit); }
+.ctrack.on { background: var(--black); }
+#clip-btns #clip-save:not(.off) { background: var(--red); color: #fff; box-shadow: var(--red-lit); }
+#clip-btns button:not(.back) { min-height: 2.9rem; }
+#clip-bar { background: #1b1817; box-shadow: var(--well); }
+#clip-part { background: linear-gradient(176deg, rgba(255, 67, 52, .34), rgba(168, 21, 13, .34)); box-shadow: inset 0 .12rem 0 #e3241a, inset 0 -.12rem 0 #a8150d; }
+#clip-bar button { background: var(--red); box-shadow: var(--red-lit); }
+#clip-bar button::after { background: rgba(60, 4, 0, .8); }
+
+/* Settings and dialogs */
+.overlay { background: rgba(5, 4, 4, .84); }
+#set-win, .panel, .box { background: var(--slab); box-shadow: var(--slab-lit); }
+#set-nav { background: rgba(0, 0, 0, .38); box-shadow: inset -1px 0 0 rgba(255, 255, 255, .07); }
+.scat.on { background: var(--red); color: #fff; box-shadow: var(--red-lit); border-radius: var(--bowl); }
+.scat.on svg { color: #fff; }
+.scat.focus { outline-offset: 2px; }
+.srow:hover { background: rgba(255, 255, 255, .04); }
+.srow.focus { background: var(--black); box-shadow: var(--black-lit); outline-color: transparent; }
+.choice b { color: var(--fg); }
+.srow.focus .choice b { color: #ff6a5e; }
+.switch { background: #0c0a0a; box-shadow: var(--well); }
+.switch.on { background: var(--red); box-shadow: inset 0 .12rem .28rem rgba(74, 5, 1, .75), inset 0 -1px 0 rgba(255, 190, 180, .35); }
+.switch::after { background: linear-gradient(176deg, #fff, #d9d1cf 60%, #a89e9c); box-shadow: inset 0 1px 1px #fff, 0 .15rem .3rem rgba(0, 0, 0, .6); }
+.sbtn, .ask-btns button, .btn, .mbtn { background: var(--black); box-shadow: var(--black-lit); }
+.sbtn.go { background: var(--black); }
+.sbtn.quiet { background: none; box-shadow: none; }
+.srow.focus .sbtn:not(.danger, .quiet) { background: var(--red); color: #fff; box-shadow: var(--red-lit); }
+.sbtn.danger { background: var(--black); color: #ff8d83; }
+.ask-btns button:is(.danger, .go), .btn.danger { background: var(--red); color: #fff; box-shadow: var(--red-lit); }
+input { caret-color: #ff4334; }
+::selection { background: #c91c13; color: #fff; }
+#ask-fields input { background: #0c0a0a; border-color: transparent; box-shadow: var(--well); }
+#toast { background: var(--red); box-shadow: var(--red-lit); }
+
+/* ---- in-game menu ---- */
+html[data-page="overlay"] :is(#panel, .side) { background: var(--slab); box-shadow: var(--slab-lit); }
+.item.focus { background: var(--red); color: #fff; box-shadow: var(--red-lit); border-radius: var(--bowl); }
+.item.focus :is(.val, .ico) { color: #fff; opacity: 1; }
+.item.danger.focus { background: var(--black); color: #ff8d83; box-shadow: var(--black-lit); }
+.item.danger.focus .ico { color: #ff8d83; }
+/* With a side panel open the red goes to what is focused there; the menu item only stays raised. */
+#panel:has(~ .side:not([hidden])) .item.focus { background: var(--black); box-shadow: var(--black-lit); }
+.vbar { height: .45rem; background: #0c0a0a; box-shadow: var(--well); }
+.vbar i { border-radius: 99rem; background: var(--red); }
+.item.focus .vbar { background: rgba(60, 4, 0, .75); }
+.item.focus .vbar i { background: #fff; }
+.mbtn.focus { background: var(--red); outline-color: transparent; box-shadow: var(--red-lit); }
+.mbtn.focus :is(svg, kbd) { color: #fff; }
+
+/* The grid clips what sticks out of it, so here the tube runs inside the tile. */
+.tile.focus { outline-color: transparent; }
+.tile.focus::before { box-shadow: inset 0 0 0 .05rem #ff9d92, inset 0 0 0 .2rem #ec281d, inset 0 0 0 .28rem #640b06; }
+
+/* ---- notifications ---- */
+.note { background: var(--slab); box-shadow: inset 0 1px 1px rgba(255, 255, 255, .26), inset 1px 0 1px rgba(255, 255, 255, .08), inset 0 -.2rem .35rem rgba(0, 0, 0, .7), 0 1rem 3rem rgba(0, 0, 0, .6); }
+.note .ico { box-shadow: 0 .3rem .8rem rgba(0, 0, 0, .6); }
+.note .ico.glyph { background: var(--red); color: #fff; box-shadow: var(--red-lit); }
+.note::after { height: .3rem; background: var(--red); }
+.note small { text-transform: none; letter-spacing: 0; font-size: .86rem; }

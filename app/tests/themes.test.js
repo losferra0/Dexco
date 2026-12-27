@@ -161,3 +161,22 @@ test('themeCss: urls inside strings are left alone (only text), real ones point 
   assert.ok(out.includes('c{filter:url("#f")}'), out);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('official themes: every one in the Marketplace is complete and survives the sanitizer', () => {
+  const { readPackage } = require('../src/main/community/manifest');
+  const features = require('../src/main/features');
+  features.init({ getSettings: () => ({}), saveSettings() {} });
+  const themes = features.list().filter((f) => f.theme);
+  assert.ok(themes.length);
+  for (const f of themes) {
+    const pkg = readPackage('theme', path.join(__dirname, '..', 'src', 'themes', f.id));
+    assert.ok(pkg.ok, pkg.error);
+    assert.strictEqual(pkg.name, f.name);
+    assert.ok(fixedColors(pkg));
+    const css = themeCss(pkg);
+    assert.doesNotMatch(css, /url\(none|: none center/);
+    const files = [...css.matchAll(/url\("(file:[^"]+)"\)/g)].map((m) => require('url').fileURLToPath(m[1]));
+    assert.strictEqual(files.length, fs.readFileSync(path.join(pkg.dir, 'theme.css'), 'utf8').split('url(').length - 1);
+    for (const p of files) assert.ok(fs.existsSync(p), p);
+  }
+});
