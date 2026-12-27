@@ -1,6 +1,18 @@
 // Theme colors from a game's artwork: a vivid accent and a dark background of the same hue.
 const { nativeImage, net } = require('electron');
 
+const SIDE = 24;
+// True when the art is too light for the launcher's text over it: behind the clock (top right) or the title (left, lower down).
+// px: BGRA, SIDE x SIDE. The areas are approximate: the page crops the art to the window.
+function isBright(px) {
+  const mean = (x0, x1, y0, y1) => {
+    let sum = 0;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = (y * SIDE + x) * 4; sum += px[i] * 0.07 + px[i + 1] * 0.72 + px[i + 2] * 0.21; }
+    return sum / ((x1 - x0) * (y1 - y0));
+  };
+  return Math.max(mean(SIDE / 2, SIDE, 0, 5), mean(0, 9, 10, 18)) > 115;
+}
+
 // pixels: BGRA buffer (nativeImage.toBitmap). Returns { accent, bg } as CSS hsl() strings.
 function fromBitmap(px) {
   const bins = Array.from({ length: 12 }, () => ({ w: 0, r: 0, g: 0, b: 0 }));
@@ -39,11 +51,12 @@ async function palette(url) {
           ? nativeImage.createFromPath(decodeURIComponent(new URL(url).pathname).replace(/^\/(\w:)/, '$1'))
           : nativeImage.createFromBuffer(Buffer.from(await (await net.fetch(url)).arrayBuffer()));
         if (img.isEmpty()) return null;
-        return fromBitmap(img.resize({ width: 24, height: 24 }).toBitmap());
+        const px = img.resize({ width: SIDE, height: SIDE }).toBitmap();
+        return { ...fromBitmap(px), bright: isBright(px) };
       } catch { return null; }
     })());
   }
   return cache.get(url);
 }
 
-module.exports = { palette, fromBitmap };
+module.exports = { palette, fromBitmap, isBright };

@@ -48,6 +48,14 @@ button { font: inherit; color: inherit; }
 #settings-btn { background: none; border: 0; font-size: 1.2rem; cursor: pointer; color: var(--dim); }
 #settings-btn:hover { color: var(--fg); }
 
+/* Very light art (.bright, from app.js): it fades out before the title and the numbers, and the clock and buttons get the theme's
+   dark color behind them. Any other art is left as it is. */
+:is(.hbg, #detail-bg).bright { -webkit-mask-image: linear-gradient(to bottom, #000 25%, transparent 72%); }
+#home:has(.hbg.bright:last-child) :is(#clock, #settings-btn, #status:not(:empty)) { position: relative; z-index: 0; }
+#home:has(.hbg.bright:last-child) :is(#clock, #settings-btn, #status:not(:empty))::before { content: ''; position: absolute; z-index: -1; inset: -.35rem -.65rem; border-radius: 99px; }
+#home:has(.hbg.bright:last-child) :is(#clock, #settings-btn, #status:not(:empty))::before,
+body:has(#home .hbg.bright:last-child, #detail:not([hidden]) #detail-bg.bright):not(:has(.overlay:not([hidden]), #clip:not([hidden]))) #winctl { background: color-mix(in srgb, var(--bg) 85%, transparent); }
+
 /* Focused game info */
 main { display: flex; flex-direction: column; justify-content: flex-end; min-height: 0; }
 #hero { padding: 0 var(--pad) 1rem; }
@@ -112,7 +120,7 @@ body[data-input="pad"] .g-back::before {
 kbd.g-lb::before { content: var(--gl); }
 kbd.g-rb::before { content: var(--gr); }
 /* Vertically centred on the top bar row (clock, settings, back button), which keeps the same size in every mode. */
-#winctl { position: fixed; top: .75rem; right: 1rem; z-index: 30; display: flex; gap: .2rem; -webkit-app-region: no-drag; }
+#winctl { border-radius: 10px; position: fixed; top: .75rem; right: 1rem; z-index: 30; display: flex; gap: .2rem; -webkit-app-region: no-drag; }
 #winctl button { width: 2.8rem; height: 2.4rem; border: 0; border-radius: 8px; background: none; color: var(--dim); font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets"; font-size: .7rem; cursor: pointer; transition: background .15s, color .15s; }
 #winctl button:hover { background: rgba(255,255,255,.1); color: var(--fg); }
 #winctl button.x:hover { background: #c42b1c; color: #fff; }
