@@ -27,6 +27,7 @@ press the Xbox button, and get an in-game menu, as you would on a real console.
 - Opens full screen and starts with Windows if you want, like turning on a console.
 - A start-up animation plays when Dexco opens.
 - Put the controller on its dock (or turn it off) and Dexco makes way for the Windows desktop; pick it up and Dexco comes back, ready to play. You can turn this off in Settings › Controller.
+- Dexco also has an icon next to the clock (behind the taskbar's arrow): click it to open Dexco again when it's minimized.
 - Shows your Medal clips of the selected game as a screensaver after 10 minutes idle.
 - Interface sounds, interface size, animations and themes are all adjustable.
 
