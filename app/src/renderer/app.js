@@ -93,6 +93,7 @@ function renderHome() {
   for (const g of st.home) { // backdrops and logos ready before focus
     paletteOf(g);
     for (const u of [g.images?.hero || g.images?.cover, g.images?.logo]) if (u) new Image().src = u;
+    isBright(g.images?.hero || g.images?.cover);
   }
   [...$('row').children].forEach((c, i) => c.style.setProperty('--i', i));
   $('empty').hidden = p.length > 0;
@@ -142,6 +143,8 @@ function showLibHero() {
   $('hero-stats').replaceChildren(s);
   bump($('hero'), true);
 }
+// Art too light for the text over it: .bright fades it out earlier and backs the clock and buttons (styles.css). Cached in main.
+const isBright = (url) => (url ? L.palette(url).then((p) => !!p?.bright, () => false) : Promise.resolve(false));
 // Home backdrop: the focused game's art, cross-faded once loaded (no flash of an empty layer).
 let homeBgUrl;
 // Layers add up (plus-lighter, see #home-bg): an old layer fading out while the new one fades in, both
@@ -159,10 +162,11 @@ function homeBg(url) {
   const box = $('home-bg');
   if (!url) { [...box.children].forEach(fadeOut); return; }
   const im = new Image();
-  im.onload = () => {
+  im.onload = async () => {
+    const bright = await isBright(url);
     if (homeBgUrl !== url) return;
     const old = [...box.children];
-    const layer = el('div', 'hbg');
+    const layer = el('div', 'hbg' + (bright ? ' bright' : ''));
     layer.style.backgroundImage = bgUrl(url);
     box.append(layer);
     old.forEach(fadeOut);
@@ -408,6 +412,8 @@ async function openDetail(g) {
   theme(g);
   const url = g.images?.hero || g.images?.cover;
   $('detail-bg').style.backgroundImage = url ? bgUrl(url) : 'linear-gradient(160deg, color-mix(in srgb, var(--accent) 45%, var(--bg)), var(--bg))';
+  $('detail-bg').classList.remove('bright');
+  isBright(url).then((b) => { if (st.cur === g) $('detail-bg').classList.toggle('bright', b); });
   playLabel();
   favLabel();
   $('ach-count').textContent = '';

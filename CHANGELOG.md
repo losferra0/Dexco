@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Over very light game art, the clock, the settings and window buttons, the title and the stats are now easy to read, in every theme. Other art looks the same as before.
+
 ## 0.5.0 – 2026-12-27
 
 - **Marketplace** (Settings › Marketplace): optional features made by Dexco, marked as verified. Install only the ones you want, and remove them at any time.
