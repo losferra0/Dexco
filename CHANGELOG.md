@@ -7,7 +7,7 @@
 - In-game menu: with many clips, the tiles no longer overlap.
 - With the start-up animation switched off, Dexco could stay on a black window. Fixed.
 - Over light game art, the clock, the settings and window buttons, the title and the stats are now easy to read, in every theme. Other art looks the same as before.
-- The logo is centered again: the red on the left and on the right of the D is now the same.
+- **The logo is now 3D**: red and shaded, on black, in the icon and in the start-up animation. The space on its left and on its right is the same.
 
 ## 0.5.0 – 2026-12-27
 

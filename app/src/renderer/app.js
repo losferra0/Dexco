@@ -1153,7 +1153,7 @@ async function intro() {
   go(box, [{ opacity: 1 }], { duration: 1 });
   go(q('.i-glow'), [{ opacity: 0, transform: 'scale(.4)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 1400 });
   go(q('.i-logo'), [{ opacity: 0, transform: 'scale(.7)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 500, delay: 80, easing: SPRING });
-  ['.c1', '.c2', '.c3'].forEach((s, i) => go(q(s), [{ transform: 'translateX(1024px)' }, { transform: 'none' }], { duration: 650, delay: 300 + i * 130 }));
+  ['.c1', '.c2', '.c3'].forEach((s, i) => go(q(s), [{ transform: 'translateX(100%)' }, { transform: 'none' }], { duration: 650, delay: 300 + i * 130 }));
   go(q('.i-shine'), [{ transform: 'translateX(-100%)' }, { transform: 'translateX(100%)' }], { duration: 750, delay: 1050, easing: 'ease-in-out' });
   [...q('.i-word').children].forEach((c, i) => go(c, [{ opacity: 0, transform: 'translateY(.8rem)', filter: 'blur(6px)' }, { opacity: 1, transform: 'none', filter: 'blur(0)' }], { duration: 500, delay: 1000 + i * 35 }));
   setTimeout(() => sfx('boot'), 450);

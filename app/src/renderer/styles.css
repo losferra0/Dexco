@@ -404,11 +404,8 @@ body.saving #home, body.saving .page, body.saving #winctl { opacity: 0; translat
 #intro[hidden] { display: none; }
 #intro .i-glow { position: absolute; width: 70vmax; height: 70vmax; border-radius: 50%; opacity: 0;
   background: radial-gradient(circle, rgba(200,32,31,.32), rgba(120,16,16,.14) 35%, transparent 65%); }
-#intro .i-logo { position: relative; width: 12rem; height: 12rem; border-radius: 22%; background: #e2231a; overflow: hidden; opacity: 0; box-shadow: 0 1.4rem 3rem rgba(0,0,0,.55); }
-#intro .i-logo svg { display: block; width: 100%; height: 100%; }
-#intro .c1 { fill: #ff8670; }
-#intro .c2 { fill: #ffbfae; }
-#intro .c3 { fill: #fff4e4; }
+#intro .i-logo { position: relative; width: 12rem; height: 12rem; border-radius: 22%; background: #000; overflow: hidden; opacity: 0; box-shadow: 0 1.4rem 3rem rgba(0,0,0,.55); }
+#intro .i-logo img { position: absolute; inset: 0; width: 100%; height: 100%; }
 #intro .i-shine { position: absolute; inset: -20% -60%; background: linear-gradient(105deg, transparent 40%, rgba(255,255,255,.55) 50%, transparent 60%); transform: translateX(-100%); }
 #intro .i-word { position: relative; color: #f3ead8; font-size: 2.1rem; font-weight: 600; letter-spacing: .04em; display: flex; }
 #intro .i-word span { opacity: 0; display: inline-block; }
