@@ -1108,10 +1108,8 @@ async function intro() {
   const go = (e, kf, o) => e.animate(kf, { fill: 'both', easing: E, ...o });
   go(box, [{ opacity: 1 }], { duration: 1 });
   go(q('.i-glow'), [{ opacity: 0, transform: 'scale(.4)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 1400 });
-  const cards = [['.c1', -13, '-34%'], ['.c2', 13, '34%'], ['.c3', 0, '0']];
-  cards.forEach(([s], i) => go(q(s), [{ opacity: 0, transform: 'translateY(3rem) scale(.7)' }, { opacity: 1, transform: 'translateY(0) scale(.92)' }], { duration: 450, delay: 80 + i * 60 }));
-  cards.slice(0, 2).forEach(([s, r, x]) => go(q(s), [{ transform: 'translateY(0) scale(.92)' }, { transform: `translateX(${x}) rotate(${r}deg) scale(.92)` }], { duration: 650, delay: 520, easing: SPRING, fill: 'forwards' }));
-  go(q('.c3 svg'), [{ transform: 'scale(0) rotate(-25deg)' }, { transform: 'scale(1) rotate(0)' }], { duration: 520, delay: 820, easing: SPRING });
+  go(q('.i-logo'), [{ opacity: 0, transform: 'scale(.7)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 500, delay: 80, easing: SPRING });
+  ['.c1', '.c2', '.c3'].forEach((s, i) => go(q(s), [{ transform: 'translateX(1024px)' }, { transform: 'none' }], { duration: 650, delay: 300 + i * 130 }));
   go(q('.i-shine'), [{ transform: 'translateX(-100%)' }, { transform: 'translateX(100%)' }], { duration: 750, delay: 1050, easing: 'ease-in-out' });
   [...q('.i-word').children].forEach((c, i) => go(c, [{ opacity: 0, transform: 'translateY(.8rem)', filter: 'blur(6px)' }, { opacity: 1, transform: 'none', filter: 'blur(0)' }], { duration: 500, delay: 1000 + i * 35 }));
   setTimeout(() => sfx('boot'), 450);

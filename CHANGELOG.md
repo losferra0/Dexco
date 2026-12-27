@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **New logo**: a row of game covers that together make the D of Dexco. The icon and the start-up animation both use it.
 - **Put the controller down, get the desktop**: when the controller disconnects (for example on its charging dock) Dexco makes way for the Windows desktop, and when it reconnects Dexco comes back to the front with a short animation. A game you are playing is left alone. Can be turned off in Settings › Controller.
 - **Games get the focus when they start**: Dexco now waits for the game's real window, even when it opens long after the game's own launcher or splash screen, and brings it to the front. No more Alt+Tab.
 - Running games are detected faster, without PowerShell.
