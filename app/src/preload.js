@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, sharedTexture } = require('electron');
 
 contextBridge.exposeInMainWorld('launcher', {
   listGames: () => ipcRenderer.invoke('games:list'),
@@ -52,6 +52,10 @@ contextBridge.exposeInMainWorld('launcher', {
   clipsFolder: () => ipcRenderer.invoke('clips:folder'),
   // recorder page
   onRec: (cb) => ipcRenderer.on('rec', (_e, type, data) => cb(type, data)),
+  onPicture: (cb) => sharedTexture.setSharedTextureReceiver(async ({ importedSharedTexture: t }, us) => {
+    const f = t.getVideoFrame();
+    try { cb(f, us); } finally { f.close(); t.release(); }
+  }),
   recState: (live) => ipcRenderer.invoke('rec:state', live),
   recFile: (data) => ipcRenderer.invoke('rec:file', data),
   themesList: () => ipcRenderer.invoke('themes:list'), // community themes: Pkg[]

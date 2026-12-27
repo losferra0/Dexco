@@ -14,6 +14,7 @@
 //   glhelper key <name>       presses a key such as F8 or Alt+F9 (used for Medal's hotkeys)
 //   glhelper audio <dir> <gdm> streams what the game (g), Discord (d) and the microphone (m) sound like, each on
 //                             its own track, until stdin closes: see class Tracks
+//   glhelper video <hwnd> <pid> hands the pictures of a window to process <pid>, until stdin closes: see class Video
 //   glhelper haswin <dir>     prints 1 when the game shows a real window (a third of the screen or more):
 //                             splash and anti-cheat pop-ups (BattlEye, EAC) are smaller than that
 using System;
@@ -30,6 +31,7 @@ static class Program {
     // fghwnd <hwnd>: put one of our own windows (the overlay) in the foreground, so input stops going to the game.
     if (a[0] == "fghwnd") { try { Console.Write(Win.FocusHwnd(new IntPtr(long.Parse(a[1]))) ? 1 : 0); return 0; } catch { return 1; } }
     if (a[0] == "audio") { try { Tracks.Run(a[1], a.Length > 2 ? a[2] : "gdm"); return 0; } catch (Exception e) { Console.Error.Write(e.Message); return 1; } }
+    if (a[0] == "video" && a.Length > 2) { try { return Video.Run(new IntPtr(long.Parse(a[1])), int.Parse(a[2])); } catch (Exception e) { Console.Error.Write(e.Message + " 0x" + Marshal.GetHRForException(e).ToString("x")); return 1; } }
     var pids = GamePids(a[1]);
     try {
       switch (a[0]) {
@@ -506,5 +508,152 @@ static class Tracks {
       }
       o.Flush();
     }
+  }
+}
+
+// The pictures of a window, for the clips. Chromium captures windows the same way (Windows.Graphics.Capture) but
+// leaves MinUpdateInterval as it is: since Windows 11 24H2 that means one picture every 16 ms at most, so a 75 Hz
+// screen (13.3 ms) gives one refresh out of two, 37 fps. Here it is lowered, and 60 pictures a second are kept.
+// Each one is copied into one of a few textures shared with process <pid>. Lines on stdout:
+//   tex <i> <handle> <w> <h>   texture i, as a handle of that process (a new size makes new ones)
+//   f <i> <us>                 a picture is in texture i; it is not touched until a line "<i>" comes on stdin
+// Exit code 3: this Windows has no such setting, and no such limit.
+static class Video {
+  const int Textures = 4;
+  const long Tick = 10000000 / 60;  // 60 fps, in 100 ns
+  const long Shortest = 80000;      // 8 ms: at least 60 fps at any refresh rate, and not 240 on a 240 Hz screen
+
+  [StructLayout(LayoutKind.Sequential)] struct SIZE { public int W, H; }
+  [StructLayout(LayoutKind.Sequential)] struct DESC { public int W, H, Mips, Array, Format, Samples, Quality, Usage, Bind, Cpu, Misc; }
+  [StructLayout(LayoutKind.Sequential)] struct BOX { public int L, T, Front, R, B, Back; }
+
+  [ComImport, Guid("3628E81B-3CAC-4C60-B7F4-23CE0E0C3356"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IItemInterop { IItem CreateForWindow(IntPtr hwnd, ref Guid iid); }
+  [ComImport, Guid("79C3F95B-31F7-4EC2-A464-632EF5D30760"), InterfaceType(ComInterfaceType.InterfaceIsIInspectable)]
+  interface IItem { void _1(); SIZE Size(); }
+  [ComImport, Guid("589B103F-6BBC-5DF5-A991-02E28B3B66D5"), InterfaceType(ComInterfaceType.InterfaceIsIInspectable)]
+  interface IPoolStatics2 { IPool CreateFreeThreaded(IntPtr device, int format, int count, SIZE size); }
+  [ComImport, Guid("24EB6D22-1975-422E-82E7-780DBD8DDF24"), InterfaceType(ComInterfaceType.InterfaceIsIInspectable)]
+  interface IPool { void Recreate(IntPtr device, int format, int count, SIZE size); IFrame TryGetNextFrame(); void _1(); void _2(); ISession CreateCaptureSession(IItem item); }
+  [ComImport, Guid("FA50C623-38DA-4B32-ACF3-FA9734AD800E"), InterfaceType(ComInterfaceType.InterfaceIsIInspectable)]
+  interface IFrame { [return: MarshalAs(UnmanagedType.IUnknown)] object Surface(); long SystemRelativeTime(); SIZE ContentSize(); }
+  [ComImport, Guid("814E42A9-F70F-4AD7-939B-FDDCC6EB880D"), InterfaceType(ComInterfaceType.InterfaceIsIInspectable)]
+  interface ISession { void StartCapture(); }
+  [ComImport, Guid("F2CDD966-22AE-5EA1-9596-3A289344C3BE"), InterfaceType(ComInterfaceType.InterfaceIsIInspectable)]
+  interface ISession3 { byte IsBorderRequired(); [PreserveSig] int SetIsBorderRequired(byte on); }
+  [ComImport, Guid("67C0EA62-1F85-5061-925A-239BE0AC09CB"), InterfaceType(ComInterfaceType.InterfaceIsIInspectable)]
+  interface ISession5 { long MinUpdateInterval(); void SetMinUpdateInterval(long t); }
+  [ComImport, Guid("30D5A829-7FA4-4026-83BB-D75BAE4EA99E"), InterfaceType(ComInterfaceType.InterfaceIsIInspectable)]
+  interface IClosable { void Close(); }
+  [ComImport, Guid("A9B3D012-3DF2-4EE3-B8D1-8695F457D3C1"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IDxgiAccess { IntPtr GetInterface(ref Guid iid); }
+  [ComImport, Guid("30961379-4609-4A41-998E-54FE567EE0C1"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IDXGIResource1 { void _1(); void _2(); void _3(); void _4(); void _5(); void _6(); void _7(); void _8(); void _9(); void _10(); IntPtr CreateSharedHandle(IntPtr sec, uint access, IntPtr name); }
+
+  // Direct3D's own interfaces are long: the few methods used are called by their place in the table.
+  delegate int CreateTexture(IntPtr me, ref DESC d, IntPtr data, out IntPtr tex);
+  delegate void CopyRegion(IntPtr me, IntPtr to, int sub, int x, int y, int z, IntPtr from, int fromSub, ref BOX box);
+  delegate void Plain(IntPtr me);
+  static T Method<T>(IntPtr o, int slot) { return (T)(object)Marshal.GetDelegateForFunctionPointer(Marshal.ReadIntPtr(Marshal.ReadIntPtr(o), slot * IntPtr.Size), typeof(T)); }
+
+  [DllImport("d3d11.dll", PreserveSig = false)] static extern void D3D11CreateDevice(IntPtr adapter, int type, IntPtr sw, uint flags, IntPtr levels, int n, uint sdk, out IntPtr dev, IntPtr level, out IntPtr ctx);
+  [DllImport("d3d11.dll", PreserveSig = false)] static extern void CreateDirect3D11DeviceFromDXGIDevice(IntPtr dxgi, out IntPtr dev);
+  [DllImport("combase.dll", PreserveSig = false)] static extern void RoGetActivationFactory(IntPtr cls, ref Guid iid, [MarshalAs(UnmanagedType.IUnknown)] out object o);
+  [DllImport("combase.dll", PreserveSig = false, CharSet = CharSet.Unicode)] static extern void WindowsCreateString(string s, int n, out IntPtr h);
+  [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(int access, bool inherit, int pid);
+  [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool DuplicateHandle(IntPtr from, IntPtr h, IntPtr to, out IntPtr copy, int access, bool inherit, int options);
+  [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr c);
+  [DllImport("winmm.dll")] static extern int timeBeginPeriod(int ms);
+
+  static object Factory(string cls, Guid iid) { IntPtr h; object o; WindowsCreateString(cls, cls.Length, out h); RoGetActivationFactory(h, ref iid, out o); return o; }
+  static void Free(object o) { if (o == null) return; var c = o as IClosable; if (c != null) c.Close(); Marshal.ReleaseComObject(o); }
+
+  static IntPtr dev, ctx, them; // the device, its context, the process that gets the pictures
+  static readonly IntPtr[] tex = new IntPtr[Textures], theirs = new IntPtr[Textures];
+  static readonly bool[] busy = new bool[Textures];
+
+  static void Forget() {
+    for (int i = 0; i < Textures; i++) {
+      if (tex[i] == IntPtr.Zero) continue;
+      IntPtr no; DuplicateHandle(them, theirs[i], IntPtr.Zero, out no, 0, false, 1); // DUPLICATE_CLOSE_SOURCE: closes theirs
+      Marshal.Release(tex[i]); tex[i] = IntPtr.Zero;
+    }
+  }
+  static void Share(SIZE s) {
+    Forget();
+    var d = new DESC { W = s.W, H = s.H, Mips = 1, Array = 1, Format = 87, Samples = 1, Bind = 0x28, Misc = 0x802 }; // B8G8R8A8; SHADER_RESOURCE, RENDER_TARGET; SHARED_NTHANDLE, SHARED
+    for (int i = 0; i < Textures; i++) {
+      Marshal.ThrowExceptionForHR(Method<CreateTexture>(dev, 5)(dev, ref d, IntPtr.Zero, out tex[i]));
+      var r = (IDXGIResource1)Marshal.GetObjectForIUnknown(tex[i]);
+      var h = r.CreateSharedHandle(IntPtr.Zero, 0x80000001, IntPtr.Zero); // DXGI_SHARED_RESOURCE_READ | WRITE
+      if (!DuplicateHandle(GetCurrentProcess(), h, them, out theirs[i], 0, false, 3)) throw new Exception("DuplicateHandle " + Marshal.GetLastWin32Error()); // SAME_ACCESS, and closes ours
+      Console.WriteLine("tex " + i + " " + theirs[i].ToInt64() + " " + s.W + " " + s.H);
+      lock (busy) busy[i] = false;
+    }
+  }
+
+  public static int Run(IntPtr hwnd, int pid) {
+    SetProcessDpiAwarenessContext(new IntPtr(-4)); // PER_MONITOR_AWARE_V2: true sizes
+    them = OpenProcess(0x0040, false, pid); // PROCESS_DUP_HANDLE
+    if (them == IntPtr.Zero) throw new Exception("no process " + pid);
+    // shortcut: the first graphics card, as Chromium; if the person assigns Dexco another one in Windows, the pictures cannot be shared.
+    D3D11CreateDevice(IntPtr.Zero, 1, IntPtr.Zero, 0x20, IntPtr.Zero, 0, 7, out dev, IntPtr.Zero, out ctx); // HARDWARE, BGRA_SUPPORT
+    IntPtr dxgi, device; var iid = new Guid("54EC77FA-1377-44E6-8C32-88FD5F44C84C"); // IDXGIDevice
+    Marshal.ThrowExceptionForHR(Marshal.QueryInterface(dev, ref iid, out dxgi));
+    CreateDirect3D11DeviceFromDXGIDevice(dxgi, out device);
+
+    iid = typeof(IItem).GUID;
+    var item = ((IItemInterop)Factory("Windows.Graphics.Capture.GraphicsCaptureItem", typeof(IItemInterop).GUID)).CreateForWindow(hwnd, ref iid);
+    var size = item.Size();
+    var pool = ((IPoolStatics2)Factory("Windows.Graphics.Capture.Direct3D11CaptureFramePool", typeof(IPoolStatics2).GUID)).CreateFreeThreaded(device, 87, 2, size);
+    var session = pool.CreateCaptureSession(item);
+    var s5 = session as ISession5;
+    if (s5 == null) return 3;
+    s5.SetMinUpdateInterval(Shortest);
+    var s3 = session as ISession3;
+    if (s3 != null) s3.SetIsBorderRequired(0); // no yellow frame around the game
+
+    bool stop = false;
+    new System.Threading.Thread(() => {
+      string l; int i;
+      while ((l = Console.In.ReadLine()) != null) if (int.TryParse(l, out i) && i >= 0 && i < Textures) lock (busy) busy[i] = false;
+      stop = true;
+    }) { IsBackground = true }.Start();
+
+    var copy = Method<CopyRegion>(ctx, 46); var flush = Method<Plain>(ctx, 111);
+    var texture = new Guid("6F15AAF2-D208-4E89-9AB4-489535D34F9C"); // ID3D11Texture2D
+    var made = new SIZE(); long next = 0;
+    timeBeginPeriod(1);
+    session.StartCapture();
+    while (!System.Threading.Volatile.Read(ref stop) && IsWindow(hwnd)) {
+      var f = pool.TryGetNextFrame();
+      if (f == null) { System.Threading.Thread.Sleep(2); continue; }
+      try {
+        var now = f.ContentSize(); long t = f.SystemRelativeTime();
+        if (now.W != size.W || now.H != size.H) { // a new size: from the next picture
+          if (now.W > 0 && now.H > 0 && !IsIconic(hwnd)) { size = now; Free(f); f = null; pool.Recreate(device, 87, 2, size); }
+          continue;
+        }
+        if (IsIconic(hwnd) || t + 40000 < next) continue; // 4 ms early is on time
+        if (made.W != size.W || made.H != size.H) { Share(size); made = size; }
+        int i = 0;
+        lock (busy) { while (i < Textures && busy[i]) i++; if (i < Textures) busy[i] = true; }
+        if (i == Textures) continue; // the page is behind
+        next = Math.Max(next + Tick, t);
+        var surface = f.Surface();
+        var from = ((IDxgiAccess)surface).GetInterface(ref texture);
+        var box = new BOX { R = size.W, B = size.H, Back = 1 };
+        copy(ctx, tex[i], 0, 0, 0, 0, from, 0, ref box);
+        flush(ctx);
+        Marshal.Release(from); Free(surface);
+        Console.WriteLine("f " + i + " " + t / 10);
+      } finally { Free(f); }
+    }
+    Free(session); Free(pool);
+    Forget();
+    return 0;
   }
 }

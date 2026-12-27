@@ -1,17 +1,18 @@
 // Clips, an official feature (see features.js). While a game runs, a hidden page (renderer/recorder.js) keeps its
-// last seconds in memory: the game's window from Chromium, and three audio tracks (game, Discord, microphone)
-// from glhelper. Nothing touches the disk until a clip is asked for (key or overlay): Videos\Dexco\<game>\.
-const { BrowserWindow, globalShortcut, ipcMain, shell } = require('electron');
+// last seconds in memory: the game's window and three audio tracks (game, Discord, microphone), from
+// glhelper. Nothing touches the disk until a clip is asked for (key or overlay): Videos\Dexco\<game>\.
+const { BrowserWindow, globalShortcut, ipcMain, sharedTexture, shell } = require('electron');
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const readline = require('readline');
 const { t } = require('../renderer/i18n.js');
 const { lockWindow } = require('./lockWindow');
 const { gameWindow, HELPER } = require('./running');
 const { root, folder, own, write } = require('./media');
 
 let ctx = null;  // { getSettings, notify(n), game(id), saveSettings }
-let rec = null;  // { game, win, ready, audio, hwnd, live, timer, paused, key } for the running game
+let rec = null;  // { game, win, ready, audio, video, chromium, hwnd, live, timer, paused, key } for the running game
 let asked = null; // capture waiting for the page: { kind, resolve }
 
 const stamp = () => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}.${p(d.getSeconds())}`; };
@@ -23,7 +24,7 @@ const seconds = () => Math.max(10, Math.min(120, Number(ctx.getSettings().clipSe
 function begin(game) {
   const win = new BrowserWindow({ show: false, webPreferences: { preload: path.join(__dirname, '..', 'preload.js'), backgroundThrottling: false } });
   lockWindow(win);
-  const r = rec = { game, win, audio: null, hwnd: null, live: false, paused: false, timer: null, key: null };
+  const r = rec = { game, win, audio: null, video: null, chromium: false, hwnd: null, live: false, paused: false, timer: null, key: null };
   r.ready = win.loadFile(path.join(__dirname, '..', 'renderer', 'recorder.html'));
   win.webContents.on('render-process-gone', () => { if (rec === r) { console.error('[clip] recorder page gone'); end(); } });
   r.ready.then(() => { if (rec !== r) return; listen(r); hotkey(r); follow(r); }, (e) => console.error('[clip]', e));
@@ -35,6 +36,7 @@ function end() {
   clearTimeout(r.timer);
   if (r.key) globalShortcut.unregister(r.key);
   r.audio?.stdin.end();
+  r.video?.stdin.end();
   if (!r.win.isDestroyed()) r.win.destroy();
   done(null);
 }
@@ -43,8 +45,47 @@ async function follow(r) {
   const { id } = await gameWindow(r.game).catch(() => ({}));
   if (rec !== r) return;
   if (r.audio.exitCode != null) listen(r); // it failed: again
-  if (id && (id !== r.hwnd || !r.live)) { r.hwnd = id; tell(r, 'start', { source: `window:${id}:0`, seconds: seconds() }); }
+  if (id && (id !== r.hwnd || !r.live)) {
+    if (id === r.hwnd && r.video) fallback(r, 'no pictures');
+    else { r.hwnd = id; if (r.chromium) chromium(r); else pictures(r); }
+  }
   r.timer = setTimeout(() => follow(r), 5000);
+}
+// The window's pictures: from the helper, at 60 fps on any screen, or else from Chromium, which since Windows 11
+// 24H2 may get about half of them (see class Video in glhelper.cs).
+function chromium(r) { tell(r, 'start', { source: `window:${r.hwnd}:0`, seconds: seconds() }); }
+function fallback(r, why) {
+  console.error('[clip] pictures from Chromium:', why);
+  r.chromium = true;
+  r.video?.stdin.end();
+  r.video = null;
+  chromium(r);
+}
+function pictures(r) {
+  r.video?.stdin.end();
+  const child = spawn(HELPER, ['video', r.hwnd, String(process.pid)], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+  const tex = [];
+  let some = false, err = '';
+  r.video = child;
+  tell(r, 'pictures', seconds());
+  const free = (i) => { if (child.stdin.writable) child.stdin.write(i + '\n'); };
+  const gone = (why) => { if (r.video !== child || rec !== r) return; if (!some) return fallback(r, why); r.video = null; tell(r, 'pictures', null); }; // follow() starts again
+  child.on('error', (e) => gone(e.message));
+  child.on('exit', (code) => gone(`helper ${code} ${err}`));
+  child.stdin.on('error', () => { /* already gone */ });
+  child.stderr.on('data', (d) => { err += d; });
+  readline.createInterface({ input: child.stdout }).on('line', async (line) => {
+    const [what, i, a, w, h] = line.split(' ');
+    if (what === 'tex') { const ntHandle = Buffer.alloc(8); ntHandle.writeBigUInt64LE(BigInt(a)); tex[i] = { ntHandle, codedSize: { width: Number(w), height: Number(h) } }; return; }
+    if (r.video !== child || r.win.isDestroyed()) return;
+    let t = null;
+    try {
+      const { ntHandle, codedSize } = tex[i];
+      t = sharedTexture.importSharedTexture({ textureInfo: { pixelFormat: 'bgra', codedSize, handle: { ntHandle } }, allReferencesReleased: () => free(i) });
+      await sharedTexture.sendSharedTexture({ frame: r.win.webContents.mainFrame, importedSharedTexture: t }, Number(a));
+      some = true;
+    } catch (e) { if (!t) free(i); if (!some) gone(e.message); } finally { t?.release(); }
+  });
 }
 function listen(r) {
   const s = ctx.getSettings();
@@ -79,7 +120,7 @@ async function capture(kind) {
 function done(data) { const a = asked; asked = null; a?.resolve(data); }
 
 const HANDLERS = {
-  'rec:state': (e, live) => { if (rec && e.sender === rec.win.webContents) { rec.live = !!live; console.log(`[clip] ${live ? 'recording' : 'waiting for the window'}: ${rec.game.title}`); } },
+  'rec:state': (e, live) => { if (rec && e.sender === rec.win.webContents) { rec.live = !!live; if (!live && rec.video) { rec.video.stdin.end(); rec.video = null; } console.log(`[clip] ${live ? 'recording' : 'waiting for the window'}: ${rec.game.title}`); } },
   'rec:file': (e, data) => { if (rec && e.sender === rec.win.webContents) done(data ? Buffer.from(data) : null); },
   'clips:read': (_e, url) => { const p = own(url); if (!p) throw new Error('not a clip'); return fs.promises.readFile(p); },
   // The shorter copy goes next to the clip it was made from, which stays as it is.

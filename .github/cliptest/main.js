@@ -1,0 +1,26 @@
+// Records the fake game with the app's own clips.js, saves a clip, prints its frame rate.
+const { app, BrowserWindow, ipcMain, screen } = require('electron');
+const fs = require('fs'), path = require('path');
+const A = process.env.APPDIR, name = process.env.NAME, out = process.env.OUT;
+const say = (...a) => { const l = a.join(' '); console.log(l); fs.appendFileSync(path.join(out, name + '.txt'), l + '\n'); };
+app.setPath('videos', path.join(out, name)); fs.mkdirSync(path.join(out, name), { recursive: true });
+app.on('web-contents-created', (_e, w) => { w.on('console-message', (e) => say('page:', e.message)); w.on('preload-error', (_x, _p, e) => say('preload', e.message)); });
+const err = console.error; console.error = (...a) => { say('ERR', ...a); };
+function stats(b) {
+  const i = b.indexOf('stts'); const n = b.readUInt32BE(i + 8); let frames = 0, t = 0, max = 0; const h = {};
+  for (let k = 0; k < n; k++) { const c = b.readUInt32BE(i + 12 + k * 8), d = b.readUInt32BE(i + 16 + k * 8); frames += c; t += c * d; max = Math.max(max, d); const ms = Math.round(d / 90); h[ms] = (h[ms] || 0) + c; }
+  return `${frames} frames in ${(t / 90000).toFixed(2)} s = ${(frames / t * 90000).toFixed(1)} fps, gaps(ms:count) ${JSON.stringify(h)}`;
+}
+app.whenReady().then(async () => {
+  say('gpu', JSON.stringify(app.getGPUFeatureStatus()), 'hz', screen.getPrimaryDisplay().displayFrequency);
+  const clips = require(path.join(A, 'src/main/clips.js'));
+  clips.start({ getSettings: () => ({ clipSeconds: 10 }), notify() {} });
+  clips.session({ game: { id: 'x:1', title: 'Fake', installDir: process.env.GAMEDIR } });
+  for (let i = 0; i < 30 && !clips.info().live; i++) await new Promise((r) => setTimeout(r, 1000));
+  say('live', clips.info().live);
+  await new Promise((r) => setTimeout(r, 13000));
+  say('shot', await clips.capture('shot')); say('clip', await clips.capture('clip'));
+  for (const f of fs.readdirSync(path.join(out, name), { recursive: true })) if (f.endsWith('.mp4')) say('RESULT', name, stats(fs.readFileSync(path.join(out, name, f))));
+  for (const f of fs.readdirSync(path.join(out, name), { recursive: true })) if (f.endsWith('.png')) { const im = require('electron').nativeImage.createFromPath(path.join(out, name, f)), s = im.getSize(), b = im.toBitmap(), o = (s.width * (s.height - 20) + 20) * 4; say('SHOT', name, s.width + 'x' + s.height, 'corner BGR', b[o], b[o + 1], b[o + 2]); }
+  clips.stop(); await new Promise((r) => setTimeout(r, 1500)); app.exit(0);
+}).catch((e) => { say('FATAL', e.stack); app.exit(1); });

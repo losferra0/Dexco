@@ -47,19 +47,15 @@ else {
   // ---------- video ----------
   let run = 0; // the capture going on; an older one stops by itself
   let shot = null; // latest frame, for a screenshot
-  async function start(source) {
-    const me = ++run;
-    let stream, enc;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: source, maxWidth: 1920, maxHeight: 1080, maxFrameRate: 60 } } });
-      const track = stream.getVideoTracks()[0];
-      const reader = new MediaStreamTrackProcessor({ track }).readable.getReader();
-      let offset = Infinity, last = -1, key = -Infinity;
-      while (me === run) {
-        const { value: f, done } = await reader.read();
-        if (done) break;
+  let sink = null; // where the helper's pictures go
+  // What encodes the frames of one capture. put(f, us): the frame and its own time; false when it can't go on.
+  function encoder(me) {
+    let enc, offset = Infinity, last = -1, key = -Infinity;
+    return {
+      close() { if (enc && enc.state !== 'closed') enc.close(); },
+      put(f, us) {
         const w = f.displayWidth & ~1, h = f.displayHeight & ~1;
-        if (enc?.state === 'closed') { f.close(); break; } // graphics driver restarted: main starts us again
+        if (enc?.state === 'closed') return false; // graphics driver restarted: main starts us again
         if (!enc || size.w !== w || size.h !== h) {
           enc?.close();
           size = { w, h }; vdesc = null; video.length = 0; key = -Infinity;
@@ -76,8 +72,8 @@ else {
           L.recState(true);
         }
         // The frame's own clock is steadier than its arrival; the quickest arrival ties the two together.
-        offset = Math.min(offset, performance.now() - f.timestamp / 1000);
-        const ts = active(f.timestamp / 1000 + offset);
+        offset = Math.min(offset, performance.now() - us / 1000);
+        const ts = active(us / 1000 + offset);
         if (ts != null && ts > last && enc.encodeQueueSize < 8) {
           const g = new VideoFrame(f, { timestamp: Math.round(ts * 1000), visibleRect: { x: f.visibleRect.x, y: f.visibleRect.y, width: w, height: h } });
           const isKey = ts - key >= KEY_MS - 4;
@@ -86,13 +82,52 @@ else {
           last = ts;
           shot?.close(); shot = g;
         }
-        f.close();
-      }
-    } catch (e) { console.error('[clip] capture', e.message); }
-    stream?.getTracks().forEach((x) => x.stop());
-    if (enc && enc.state !== 'closed') enc.close();
-    if (me === run) L.recState(false); // the window went away: main looks for the next one
+        return true;
+      },
+    };
   }
+  function stopped(me) { if (me === run) L.recState(false); } // the window went away: main looks for the next one
+
+  // Chromium's own capture, where the helper can't.
+  async function start(source) {
+    const me = ++run, e = encoder(me);
+    sink = null;
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: source, maxWidth: 1920, maxHeight: 1080, maxFrameRate: 60 } } });
+      const reader = new MediaStreamTrackProcessor({ track: stream.getVideoTracks()[0] }).readable.getReader();
+      while (me === run) {
+        const { value: f, done } = await reader.read();
+        if (done) break;
+        const ok = e.put(f, f.timestamp);
+        f.close();
+        if (!ok) break;
+      }
+    } catch (x) { console.error('[clip] capture', x.message); }
+    stream?.getTracks().forEach((x) => x.stop());
+    e.close();
+    stopped(me);
+  }
+
+  // The helper's pictures (see class Video in glhelper.cs). Each is drawn at the size of the clip: its texture is
+  // needed for the next ones, and can't wait for the encoder.
+  let canvas = null;
+  function pictures(on) {
+    const me = on ? ++run : run;
+    sink?.close();
+    if (!on) { if (sink) { sink = null; stopped(me); } return; }
+    sink = encoder(me);
+  }
+  L.onPicture((f, us) => {
+    if (!sink) return;
+    const k = Math.min(1, 1920 / f.displayWidth, 1080 / f.displayHeight), w = Math.round(f.displayWidth * k), h = Math.round(f.displayHeight * k);
+    if (canvas?.canvas.width !== w || canvas.canvas.height !== h) canvas = new OffscreenCanvas(w, h).getContext('2d', { alpha: false });
+    canvas.drawImage(f, 0, 0, w, h);
+    const g = new VideoFrame(canvas.canvas, { timestamp: us });
+    const ok = sink.put(g, us);
+    g.close();
+    if (!ok) pictures(false);
+  });
 
   // ---------- audio ----------
   let encoders = null, fed = 0, base = 0, t0 = null, blocks = 0, rest = new Uint8Array(0);
@@ -163,6 +198,7 @@ else {
 
   L.onRec((type, d) => {
     if (type === 'start') { seconds = d.seconds; start(d.source); }
+    else if (type === 'pictures') { if (d) seconds = d; pictures(!!d); }
     else if (type === 'audio-start') audioStart();
     else if (type === 'audio') audioData(d);
     else if (type === 'seconds') seconds = d;
