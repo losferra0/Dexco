@@ -1,0 +1,48 @@
+/* The "Dexco" theme (Settings > Aspetto > Tema): the logo's colors on every page. themes:css hands it to communityTheme.js.
+   Accent and background are DEXCO in main.js too (overlay and notifications get them from there): change both. */
+:root {
+  --bg: #b3170f; --accent: #fff4e4; /* the logo's red one step darker, so cream text reads on it; the logo's cream */
+  --fg: #fff4e4; --dim: #ffcfc1;
+  --deep: #8a100a; /* windows and panels */
+  --night: #3d0704; /* what must stand apart from the red: warnings, dangerous actions */
+  accent-color: #fff4e4;
+}
+::selection { background: #fff4e4; color: #b3170f; }
+
+/* Flat red, like the logo: no glow. */
+#home, .page, #panel.page { background: var(--bg); }
+
+/* The logo as the focus: the chosen cover is lit, with the two slim covers of the row next to it.
+   Each stripe is a shadow, covered by a red one that leaves the gap. */
+.card { opacity: .72; border-radius: 10px; }
+.card.focus {
+  outline: 3px solid var(--fg); outline-offset: 0;
+  box-shadow: -8px 0 0 var(--bg), -13px 0 0 #ffbfae, -17px 0 0 var(--bg), -20px 0 0 #ff8670;
+}
+.card.lib { background: var(--deep); }
+
+/* Main buttons have the D's shape. */
+.play { border-radius: 10px 99px 99px 10px; padding-right: 3rem; }
+
+/* Windows: a deeper red, so they come off the page. */
+.overlay { background: rgba(61, 7, 4, .72); }
+#set-win, .panel, .box { background: var(--deep); }
+#set-nav { background: rgba(61, 7, 4, .4); }
+.scat.on { background: var(--fg); color: var(--deep); }
+.scat.on svg { color: inherit; }
+.srow.focus { outline-color: var(--fg); }
+.switch.on::after { background: var(--bg); }
+
+/* Red on red would disappear. */
+.sbtn.danger, .ask-btns button.danger, .btn.danger, #toast { background: var(--night); }
+.item.danger .ico { color: inherit; }
+.item.danger.focus { background: var(--night); }
+.pn-badge, .dc-n { background: var(--fg); color: var(--bg); }
+.mbtn[data-cap="clip"] svg, .verified { color: var(--fg); }
+body[data-input="pad"] .g-back::before { box-shadow: 0 0 0 2px var(--fg); }
+
+/* Overlay menu: the chosen item is the lit cover. */
+html[data-page="overlay"] .item.focus:not(.danger) { background: var(--fg); color: var(--bg); }
+html[data-page="overlay"] .item.focus:not(.danger) .val { color: inherit; }
+html[data-page="overlay"] .item.focus .vbar { background: rgba(179, 23, 15, .25); }
+html[data-page="overlay"] .item.focus .vbar i { background: var(--bg); }

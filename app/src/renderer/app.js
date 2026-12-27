@@ -210,9 +210,10 @@ function paletteOf(g) {
 // Community themes (folders in themes\<id>): the list comes from main, the CSS is applied by communityTheme.js.
 let ctPkgs = [];
 const ctRefresh = () => L.themesList?.().then((l) => { ctPkgs = l; applySettings(); }).catch(() => {});
-// True when the chosen community theme brings its own colors: they come from its CSS, not from the game.
+// True when the Dexco theme or the chosen community theme brings its own colors: they come from its CSS, not from the game.
 function ctFixed() {
   const s = st.settings;
+  if (s.theme === 'dexco') return true;
   if (s.theme !== 'community' || !s.communityTheme) return false;
   return ctPkgs.find((p) => p.id === s.communityTheme && p.ok)?.manifest?.colors?.mode === 'fixed';
 }
@@ -681,7 +682,7 @@ function settingCats() {
       { type: 'action', label: t('Esci dal launcher'), btn: t('Esci'), danger: true, run: () => L.quit() },
     ] },
     { id: 'look', label: t('Aspetto'), rows: () => [
-      choice(t('Tema'), t('I colori seguono il gioco selezionato, oppure restano sempre gli stessi.'), 'theme', [['game', t('Colori del gioco')], ['fixed', t('Fisso')], ['community', t('Della community')]]),
+      choice(t('Tema'), t('I colori seguono il gioco selezionato, oppure restano sempre gli stessi.'), 'theme', [['game', t('Colori del gioco')], ['dexco', 'Dexco'], ['fixed', t('Fisso')], ['community', t('Della community')]]),
       ...(s.theme === 'community' ? [{ type: 'choice', label: t('Tema della community'), desc: t('Le cartelle in themes dentro alla cartella dei dati di Dexco. I temi non validi sono in Community.'),
         value: s.communityTheme || '', options: [['', t('Nessuno')], ...ctPkgs.filter((p) => p.ok).map((p) => [p.id, p.name])], set: (v) => save({ communityTheme: v || null }) }] : []),
       ...(s.theme === 'fixed' ? [{ type: 'color', label: t('Colore del tema'), value: s.accent, options: Object.entries(appInfo.themes || {}), set: (v) => save({ accent: v }) }] : []),

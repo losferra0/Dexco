@@ -34,7 +34,7 @@ if (!process.argv.some((x) => x.startsWith('--user-data-dir'))) app.setPath('use
 const DEFAULT_SETTINGS = {
   lang: 'en', autostart: true, fullscreen: false, refreshMinutes: 10,
   // look: theme 'game' (colors of the focused game) or 'fixed' (one of THEMES)
-  // 'community': the theme chosen in communityTheme (a folder in themes\<id>)
+  // 'dexco': the logo's colors (renderer/dexco.css); 'community': the theme chosen in communityTheme (a folder in themes\<id>)
   theme: 'game', accent: 'graphite', communityTheme: null, homeBg: true, motion: 'full', uiScale: 100,
   // library
   homeCount: 5, sort: 'az', showAll: false, hiddenStores: [], favorites: [],
@@ -64,6 +64,7 @@ const THEMES = {
   red: { label: 'Rosso', accent: '#f87171', bg: '#190b0b' },
   pink: { label: 'Rosa', accent: '#f472b6', bg: '#190b14' },
 };
+const DEXCO = { accent: '#fff4e4', bg: '#b3170f' }; // theme 'dexco', same values as renderer/dexco.css
 const file = (name) => path.join(app.getPath('userData'), name);
 
 // Community packages live under one root. Smoke runs use a throw-away folder, never the user's data.
@@ -79,6 +80,7 @@ const activeTheme = () => (settings.theme === 'community' && settings.communityT
 
 // Colors for the overlay and notifications: the fixed theme (built-in or community), or the game's.
 const gameColors = async (art) => {
+  if (settings.theme === 'dexco') return DEXCO;
   if (settings.theme === 'community') {
     const c = communityThemes.fixedColors(activeTheme());
     if (c) return c;
@@ -669,7 +671,7 @@ function setupIpc() {
     if (!settings.localApi) return { enabled: false, error: null };
     return { enabled: true, running: !!localApiServer, port: localApiServer?.port || LOCAL_API_PORT, token: settings.localApiToken, error: localApiError };
   });
-  ipcMain.handle('themes:css', () => communityThemes.themeCss(activeTheme()));
+  ipcMain.handle('themes:css', () => (settings.theme === 'dexco' ? fs.readFileSync(path.join(__dirname, '..', 'renderer', 'dexco.css'), 'utf8') : communityThemes.themeCss(activeTheme())));
   ipcMain.handle('settings:set', async (_e, patch) => {
     delete patch.features; // changed only by features:set
     settings = { ...settings, ...patch };
