@@ -2,5 +2,5 @@
   <!-- 16 to 32 px: one bar instead of two, on whole pixels. -->
   <rect width="16" height="16" rx="3.5" fill="#e2231a"/>
   <rect x="3" y="3" width="2" height="10" rx=".5" fill="#ffbfae"/>
-  <path fill="#fff4e4" d="M6.5 3C11 3 13 5.2 13 8S11 13 6.5 13A.5 .5 0 0 1 6 12.5V3.5A.5 .5 0 0 1 6.5 3Z"/>
+  <path fill="#fff4e4" d="M6.5 3C10.5 3 12.5 5.2 12.5 8S10.5 13 6.5 13A.5 .5 0 0 1 6 12.5V3.5A.5 .5 0 0 1 6.5 3Z"/>
 </svg>

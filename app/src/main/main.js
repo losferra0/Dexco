@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell, globalShortcut, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, globalShortcut, dialog, Tray, Menu, nativeImage } = require('electron');
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -583,6 +583,20 @@ function createWindow() {
   }, 600));
 }
 
+// Icon in the notification area (behind the taskbar's arrow): a click does what the Xbox button does.
+let tray = null; // kept here: a collected Tray takes its icon away
+function createTray() {
+  const icon = nativeImage.createFromPath(path.join(__dirname, '..', 'tray.png')); // icon-small.svg at 32 px
+  tray = new Tray(icon);
+  tray.setToolTip('Dexco');
+  tray.on('click', toggleOverlay);
+  // Built at each opening, so it follows the language.
+  tray.on('right-click', () => tray.popUpContextMenu(Menu.buildFromTemplate([
+    { label: t('Apri'), click: toggleOverlay },
+    { label: t('Esci'), click: () => win?.close() },
+  ])));
+}
+
 // Tell every window (launcher, overlay, notifications) to reload the community theme CSS.
 const themeChanged = () => { for (const w of ownWindows()) w.webContents.send('theme:changed'); };
 let themeTimer = null;
@@ -896,6 +910,7 @@ if (!app.requestSingleInstanceLock()) {
     if (!SMOKE) applyAutostart();
     createWindow();
     if (SMOKE) return smoke();
+    createTray();
     console.log(`[app] avvio versione ${app.getVersion()}`);
     if (!globalShortcut.register(OVERLAY_KEY, toggleOverlay)) console.error('shortcut taken', OVERLAY_KEY);
     // Pad input to the overlay while it is open; on the launcher's panel page (the web page has

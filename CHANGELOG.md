@@ -3,6 +3,10 @@
 ## Unreleased
 
 - **New logo**: a row of game covers that together make the D of Dexco. The icon and the start-up animation both use it.
+- **Dexco in the notification area**: an icon next to the clock (behind the taskbar's arrow) opens Dexco again when it is minimized, or the in-game menu while you play. Right-click it to open or quit.
+
+## 0.4.0 – 2026-12-27
+
 - **Put the controller down, get the desktop**: when the controller disconnects (for example on its charging dock) Dexco makes way for the Windows desktop, and when it reconnects Dexco comes back to the front with a short animation. A game you are playing is left alone. Can be turned off in Settings › Controller.
 - **Games get the focus when they start**: Dexco now waits for the game's real window, even when it opens long after the game's own launcher or splash screen, and brings it to the front. No more Alt+Tab.
 - Running games are detected faster, without PowerShell.
