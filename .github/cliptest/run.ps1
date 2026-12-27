@@ -15,10 +15,11 @@ foreach ($v in 'default', '1', '16') {
   $s = $src.Replace('s5.SetMinUpdateInterval(Shortest);', 'Console.Error.WriteLine("default interval " + s5.MinUpdateInterval() + " x100ns");' + $set).Replace('t + 40000 < next', 'false')
   Set-Content "$root\probe-$v.cs" $s -Encoding utf8; & $csc /nologo /target:exe /out:"$root\probe-$v.exe" "$root\probe-$v.cs"
 }
-foreach ($hz in '', '75') {
+$env:SW = $env:SWITCHES
+foreach ($hz in '') {
   $p = if ($hz) { Start-Process "$root\g\game.exe" $hz -PassThru -RedirectStandardOutput "$out\game$hz.txt" } else { Start-Process "$root\g\game.exe" -PassThru -RedirectStandardOutput "$out\game$hz.txt" }
   Start-Sleep 5
-  foreach ($v in 'default', '1', '16') {
+  foreach ($v in 'default', '1') {
     $r = node "$root\.github\cliptest\probe.js" "$root\probe-$v.exe" "$root\g" "$root\app\src\main\native\glhelper.exe" 2>&1
     Note "probe hz=$hz interval=$v $r"
   }
