@@ -112,7 +112,7 @@ async function capture(kind) {
   tell(r, 'save', kind);
   const data = await new Promise((resolve) => { asked = { kind, resolve }; setTimeout(() => done(null), 15000); });
   let ok = false;
-  try { if (data) { write(folder(r.game.title), `${path.basename(folder(r.game.title))} ${stamp()}`, kind === 'shot' ? '.png' : '.mp4', data); ok = true; } } catch (e) { console.error('[clip] save', e); }
+  try { if (data) { await write(folder(r.game.title), `${path.basename(folder(r.game.title))} ${stamp()}`, kind === 'shot' ? '.png' : '.mp4', data); ok = true; } } catch (e) { console.error('[clip] save', e); }
   console.log(`[clip] ${kind} ${ok ? 'saved' : 'not saved'}: ${r.game.title}`);
   ctx.notify(r.game, { kind: 'clip', label: t('Clip'), title: t(!ok ? 'Salvataggio non riuscito' : kind === 'shot' ? 'Screenshot salvato' : 'Clip salvata'), text: r.game.title });
   return ok;

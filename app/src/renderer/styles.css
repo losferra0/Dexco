@@ -48,9 +48,10 @@ button { font: inherit; color: inherit; }
 #settings-btn { background: none; border: 0; font-size: 1.2rem; cursor: pointer; color: var(--dim); }
 #settings-btn:hover { color: var(--fg); }
 
-/* Very light art (.bright, from app.js): it fades out before the title and the numbers, and the clock and buttons get the theme's
-   dark color behind them. Any other art is left as it is. */
-:is(.hbg, #detail-bg).bright { -webkit-mask-image: linear-gradient(to bottom, #000 25%, transparent 72%); }
+/* Light art (.bright, from app.js): the clock and buttons get the theme's dark color behind them, the title and the numbers a dark
+   outline. The art itself stays as it is: many logos are dark, and need it behind them. */
+#home:has(.hbg.bright:last-child) :is(#hero-title, #hero-stats), #detail:has(#detail-bg.bright) #detail-title { text-shadow: 0 0 .15rem var(--bg), 0 0 .5rem var(--bg), 0 0 1rem var(--bg); }
+#home:has(.hbg.bright:last-child) #hero-stats { color: var(--fg); }
 #home:has(.hbg.bright:last-child) :is(#clock, #settings-btn, #status:not(:empty)) { position: relative; z-index: 0; }
 #home:has(.hbg.bright:last-child) :is(#clock, #settings-btn, #status:not(:empty))::before { content: ''; position: absolute; z-index: -1; inset: -.35rem -.65rem; border-radius: 99px; }
 #home:has(.hbg.bright:last-child) :is(#clock, #settings-btn, #status:not(:empty))::before,

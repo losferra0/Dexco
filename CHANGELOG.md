@@ -2,7 +2,11 @@
 
 ## Unreleased
 
-- Over very light game art, the clock, the settings and window buttons, the title and the stats are now easy to read, in every theme. Other art looks the same as before.
+- Clips are now recorded at 60 frames per second on any screen. On a 75 Hz screen they came out at about 37.
+- Saving a clip no longer leaves a short freeze in the next one.
+- In-game menu: with many clips, the tiles no longer overlap.
+- With the start-up animation switched off, Dexco could stay on a black window. Fixed.
+- Over light game art, the clock, the settings and window buttons, the title and the stats are now easy to read, in every theme. Other art looks the same as before.
 - The logo is centered again: the red on the left and on the right of the D is now the same.
 
 ## 0.5.0 – 2026-12-27

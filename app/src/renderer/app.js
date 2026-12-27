@@ -143,7 +143,7 @@ function showLibHero() {
   $('hero-stats').replaceChildren(s);
   bump($('hero'), true);
 }
-// Art too light for the text over it: .bright fades it out earlier and backs the clock and buttons (styles.css). Cached in main.
+// Art too light for the text over it: .bright outlines the text and backs the clock and buttons (styles.css). Cached in main.
 const isBright = (url) => (url ? L.palette(url).then((p) => !!p?.bright, () => false) : Promise.resolve(false));
 // Home backdrop: the focused game's art, cross-faded once loaded (no flash of an empty layer).
 let homeBgUrl;
@@ -1128,7 +1128,7 @@ function tick() {
 tick(); setInterval(tick, 10000);
 setInput('kb');
 L.onGamesUpdated((g) => { stamp(); setGames(g); });
-L.getSettings().then((s) => {
+const settingsRead = L.getSettings().then((s) => {
   st.settings = s;
   if (s.lang && s.lang !== LANG) { localStorage.setItem('lang', s.lang); location.reload(); return; } // main's choice wins
   if (localStorage.getItem('showUninstalled') === '1' && !s.showAll) save({ showAll: true }); // older versions kept it here
@@ -1143,7 +1143,7 @@ L.listGames().then(setGames, () => setGames([]));
 $('intro').querySelector('.i-word').append(...[...'Dexco'].map((ch) => el('span', null, ch)));
 async function intro() {
   if (st.intro) return;
-  if (st.settings.intro === false) { st.introPlayed = true; return; }
+  if (st.settings.intro === false) { st.introPlayed = true; $('intro').hidden = true; return; }
   st.intro = st.introPlayed = true;
   const box = $('intro'), q = (s) => box.querySelector(s);
   box.hidden = false;
@@ -1168,7 +1168,7 @@ async function intro() {
   setTimeout(() => $('row').classList.remove('enter'), 1200);
 }
 // 'wait': started by Sunshine, the client is still connecting (main sends intro:play; 20 s at most).
-L.introMode?.().then((m) => { if (m === 'wait') setTimeout(() => st.introPlayed || intro(), 20000); else intro(); }, intro);
+settingsRead.then(() => L.introMode?.()).then((m) => { if (m === 'wait') setTimeout(() => st.introPlayed || intro(), 20000); else intro(); }, intro);
 L.onIntro?.(() => intro());
 
 // ---------- pad docked / picked up ----------
@@ -1304,7 +1304,8 @@ const upd = { manual: false };
 L.onUpdate?.(async (type, d) => {
   if (type === 'available') {
     while (st.intro || st.ask) await new Promise((r) => setTimeout(r, 300));
-    const text = t('Dexco {v} è pronto. Novità:', { v: d.version }) + '\n\n' + (d.notes || '').slice(0, 600);
+    const n = d.notes || '', notes = n.length > 600 ? n.slice(0, n.lastIndexOf('\n', 600)) + '\n…' : n; // whole lines
+    const text = t('Dexco {v} è pronto. Novità:', { v: d.version }) + '\n\n' + notes;
     if (await ask(t('Aggiornamento disponibile'), text, t('Aggiorna ora e riavvia'))) L.updateInstall();
   } else if (type === 'progress') $('status').textContent = t('Scaricamento aggiornamento… {p}%', { p: d });
   else if (upd.manual) toast(type === 'none' ? t('Dexco è aggiornato.') : t('Controllo aggiornamenti non riuscito.'));

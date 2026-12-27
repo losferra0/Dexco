@@ -55,12 +55,13 @@ function media(title, editable, limit = 400) {
     ...medal(title),
   ].sort((a, b) => b.time - a.time).slice(0, limit);
 }
-// Written under another name first: a full disk never leaves half a clip in the list.
-function write(dir, name, ext, data) {
+// Written under another name first: a full disk never leaves half a clip in the list. Not synchronous: the
+// pictures of the clip being recorded go through this process, and would stop meanwhile.
+async function write(dir, name, ext, data) {
   fs.mkdirSync(dir, { recursive: true });
   let file = path.join(dir, name + ext);
-  for (let n = 2; fs.existsSync(file); n++) file = path.join(dir, `${name} (${n})${ext}`);
-  try { fs.writeFileSync(file + '.tmp', data); fs.renameSync(file + '.tmp', file); } catch (e) { fs.rmSync(file + '.tmp', { force: true }); throw e; }
+  for (let n = 2; fs.existsSync(file) || fs.existsSync(file + '.tmp'); n++) file = path.join(dir, `${name} (${n})${ext}`);
+  try { await fs.promises.writeFile(file + '.tmp', data); await fs.promises.rename(file + '.tmp', file); } catch (e) { fs.rmSync(file + '.tmp', { force: true }); throw e; }
   return pathToFileURL(file).href;
 }
 
