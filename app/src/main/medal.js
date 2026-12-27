@@ -1,37 +1,24 @@
-// Clips and screenshots made with Medal.tv before Dexco had its own: still listed, never changed.
+// Medal.tv (clipping app), an official feature (see features.js) for those who prefer it to Dexco's own clips:
+// saves a clip/screenshot by pressing Medal's own hotkeys (Medal has no public API for that).
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
-const { pathToFileURL } = require('url');
+const { pressKey } = require('./running');
 
-// shortcut: Medal's default library folder; read Medal's "ClipFolder" setting if people move it.
-const ROOT = path.join(os.homedir(), 'Videos', 'Medal');
+let ctx = null;
+const present = () => fs.existsSync(path.join(process.env.LOCALAPPDATA || '', 'Medal', 'Medal.exe'));
 
-// Medal names folders after the game, without symbols: "Tom Clancys Rainbow Six Siege".
-const norm = (s) => String(s).normalize('NFKD').replace(/[^a-z0-9]/gi, '').toLowerCase();
-function gameFolder(kind, title) {
-  const dir = path.join(ROOT, kind);
-  try {
-    const want = norm(title);
-    const hit = fs.readdirSync(dir).find((d) => norm(d) === want);
-    return hit && path.join(dir, hit);
-  } catch { return null; }
-}
-
-function files(dir, exts) {
-  if (!dir) return [];
-  try {
-    return fs.readdirSync(dir).filter((f) => exts.includes(path.extname(f).toLowerCase()))
-      .map((f) => { const p = path.join(dir, f); return { path: p, time: fs.statSync(p).mtimeMs }; });
-  } catch { return []; }
-}
-
-// { type: 'clip' | 'shot', url, thumb, time }
-function media(title) {
-  const thumb = (p) => { const t = path.join(ROOT, 'Thumbnails', path.parse(p).name + '.jpg'); return fs.existsSync(t) ? pathToFileURL(t).href : null; };
-  const clips = files(gameFolder('Clips', title), ['.mp4', '.webm', '.mkv']).map((f) => ({ type: 'clip', url: pathToFileURL(f.path).href, thumb: thumb(f.path), time: f.time }));
-  const shots = files(gameFolder('Screenshots', title), ['.png', '.jpg', '.jpeg', '.webp']).map((f) => ({ type: 'shot', url: pathToFileURL(f.path).href, thumb: pathToFileURL(f.path).href, time: f.time }));
-  return [...clips, ...shots];
-}
-
-module.exports = { media, files };
+module.exports = {
+  start(c) { ctx = c; },
+  stop() { /* nothing runs on its own */ },
+  present,
+  info: () => (present() ? { clip: ctx.getSettings().medalClipKey, shot: ctx.getSettings().medalShotKey, live: true, medal: true } : null),
+  // The overlay goes first, so it is not in the picture and the key reaches Medal over the game.
+  async capture(kind) {
+    const key = ctx.getSettings()[kind === 'shot' ? 'medalShotKey' : 'medalClipKey'];
+    if (!key) return false;
+    ctx.hideOverlay();
+    await new Promise((r) => setTimeout(r, 600));
+    await pressKey(key);
+    return true;
+  },
+};

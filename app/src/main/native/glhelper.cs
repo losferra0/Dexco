@@ -11,6 +11,7 @@
 //                             closes: a game is never left paused, not even if Dexco crashes
 //   glhelper resume <dir>     resumes the game's processes; prints the count
 //   glhelper desktop          shows the desktop (as Win+D), over a paused game too
+//   glhelper key <name>       presses a key such as F8 or Alt+F9 (used for Medal's hotkeys)
 //   glhelper audio <dir> <gdm> streams what the game (g), Discord (d) and the microphone (m) sound like, each on
 //                             its own track, until stdin closes: see class Tracks
 //   glhelper haswin <dir>     prints 1 when the game shows a real window (a third of the screen or more):
@@ -25,6 +26,7 @@ static class Program {
   static int Main(string[] a) {
     if (a.Length == 1 && a[0] == "desktop") return Win.ShowDesktop() ? 0 : 1;
     if (a.Length < 2) return 2;
+    if (a[0] == "key") { try { return Keys.Press(a[1]) ? 0 : 1; } catch { return 1; } }
     // fghwnd <hwnd>: put one of our own windows (the overlay) in the foreground, so input stops going to the game.
     if (a[0] == "fghwnd") { try { Console.Write(Win.FocusHwnd(new IntPtr(long.Parse(a[1]))) ? 1 : 0); return 0; } catch { return 1; } }
     if (a[0] == "audio") { try { Tracks.Run(a[1], a.Length > 2 ? a[2] : "gdm"); return 0; } catch (Exception e) { Console.Error.Write(e.Message); return 1; } }
@@ -280,6 +282,35 @@ static class Audio {
     var ctx = Guid.Empty; int n = 0;
     foreach (var v in Sessions(pids)) if (v.SetMasterVolume(Math.Max(0, Math.Min(100, pct)) / 100f, ref ctx) == 0) n++;
     return n;
+  }
+}
+
+// Synthesized key presses (scan codes, which keyboard hooks such as Medal's see like real keys).
+static class Keys {
+  [StructLayout(LayoutKind.Sequential)] struct KEYBDINPUT { public ushort vk, scan; public uint flags, time; public IntPtr extra; }
+  [StructLayout(LayoutKind.Explicit, Size = 40)] struct INPUT { [FieldOffset(0)] public uint type; [FieldOffset(8)] public KEYBDINPUT ki; }
+  [DllImport("user32.dll")] static extern uint SendInput(uint n, INPUT[] inputs, int size);
+  [DllImport("user32.dll")] static extern uint MapVirtualKey(uint code, uint type);
+
+  static ushort Vk(string k) {
+    switch (k.ToLowerInvariant()) { case "alt": return 0x12; case "ctrl": return 0x11; case "shift": return 0x10; }
+    if (k.Length > 1 && (k[0] == 'F' || k[0] == 'f')) { int n; if (int.TryParse(k.Substring(1), out n) && n >= 1 && n <= 24) return (ushort)(0x6F + n); }
+    if (k.Length == 1) return (ushort)char.ToUpperInvariant(k[0]);
+    throw new ArgumentException("tasto sconosciuto: " + k);
+  }
+  static INPUT In(ushort vk, bool up) {
+    var i = new INPUT { type = 1 }; // INPUT_KEYBOARD
+    i.ki.scan = (ushort)MapVirtualKey(vk, 0);
+    i.ki.flags = 0x0008 | (up ? 0x0002u : 0); // KEYEVENTF_SCANCODE | KEYEVENTF_KEYUP
+    return i;
+  }
+  public static bool Press(string combo) {
+    var vks = new List<ushort>();
+    foreach (var k in combo.Split('+')) vks.Add(Vk(k.Trim()));
+    var seq = new List<INPUT>();
+    foreach (var v in vks) seq.Add(In(v, false));
+    for (int i = vks.Count - 1; i >= 0; i--) seq.Add(In(vks[i], true));
+    return SendInput((uint)seq.Count, seq.ToArray(), Marshal.SizeOf(typeof(INPUT))) == seq.Count;
   }
 }
 

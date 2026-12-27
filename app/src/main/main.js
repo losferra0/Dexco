@@ -11,7 +11,8 @@ const stream = require('./stream');
 const updater = require('./updater');
 const { t, setLang } = require('../renderer/i18n.js');
 const features = require('./features');
-const epicAccount = require('./epicAccount');
+const { media } = require('./media');
+const medal = require('./medal');
 const overlay = require('./overlay');
 const { lockWindow } = require('./lockWindow');
 const gamepad = require('./gamepad');
@@ -38,17 +39,18 @@ const DEFAULT_SETTINGS = {
   // library
   homeCount: 5, sort: 'az', showAll: false, hiddenStores: [], favorites: [],
   // in game
-  notifyAch: true, remind: true, remindFirst: 120, remindEvery: 60, muteAway: true, freezeAway: true,
+  notifyAch: true, remindFirst: 120, remindEvery: 60, muteAway: true, freezeAway: true,
   // official features installed from the Marketplace: { [id]: true }
-  features: {},
+  // (no default: a settings file without it comes from before the Marketplace, see features.inherited)
   // clips (feature 'clips'): length, key, and which tracks are recorded besides the game's
   clipSeconds: 30, clipKey: 'Alt+F8', clipDiscord: true, clipMic: true,
+  medalClipKey: 'F8', medalShotKey: '', // feature 'medal': the keys set in Medal
   // more
   // community: opt-in local notification endpoint (127.0.0.1) and its bearer token (made on first enable)
   localApi: false, localApiToken: '',
   // community integrations: { [id]: { enabled, approved: <permissions approved by the user> } }
   integrations: {},
-  cardSize: 'm', clock: '24', intro: true, saverMinutes: 10, swapAB: false, stick: 'mid', padDesktop: true, notifyPos: 'tr', notifySeconds: 6,
+  cardSize: 'm', clock: '24', intro: true, saverMinutes: 10, swapAB: false, stick: 'mid', notifyPos: 'tr', notifySeconds: 6,
 };
 // Fixed themes (Settings > Aspetto): accent + background.
 const THEMES = {
@@ -327,7 +329,7 @@ async function companion(token) {
       const m = Math.round(nextRemind), h = Math.floor(m / 60), r = m % 60;
       const hs = t(h === 1 ? '{n} ora' : '{n} ore', { n: h });
       const time = h ? (r ? t('{h} e {m} min', { h: hs, m: r }) : hs) : t('{n} min', { n: m });
-      if (settings.remind) notify.push({ ...base, kind: 'remind', label: t('Promemoria'), title: t('Stai giocando da {time}', { time }), text: t('Che ne dici di una pausa? Sgranchisciti e riposa gli occhi.') });
+      if (features.has('breaks')) notify.push({ ...base, kind: 'remind', label: t('Promemoria'), title: t('Stai giocando da {time}', { time }), text: t('Che ne dici di una pausa? Sgranchisciti e riposa gli occhi.') });
       nextRemind += settings.remindEvery;
     }
     if (settings.notifyAch && Date.now() - lastCheck >= every) {
@@ -505,7 +507,7 @@ async function toggleOverlay() {
 // the player moved to the mouse.
 let deskTimer = null;
 function padPresence(connected) {
-  if (!settings.padDesktop || !win || (session && !session.away)) return;
+  if (!features.has('paddesk') || !win || (session && !session.away)) return;
   console.log(`[pad] ${connected ? 'collegato: mostro il launcher' : 'scollegato: passo al desktop'}`);
   clearTimeout(deskTimer);
   if (connected) {
@@ -519,11 +521,13 @@ function padPresence(connected) {
     deskTimer = setTimeout(() => { if (session?.away) showDesktop(); else win?.minimize(); }, 350); // after the page's animation
   }
 }
+// What saves clips from the overlay: Dexco's own when installed, otherwise Medal.
+const clipper = () => features.get('clips') || features.get('medal');
 async function overlayInfo(g, extra) {
   const art = g.images?.cover || g.images?.hero;
   return {
     id: g.id, title: g.title, images: g.images || {}, stats: g.stats || {},
-    clips: features.get('clips')?.info() || null,
+    clips: clipper()?.info() || null,
     palette: await gameColors(art), ...extra,
   };
 }
@@ -627,9 +631,8 @@ function setupIpc() {
   ipcMain.handle('game:volume', (_e, pct) => session?.started && setVolume(session.game, Math.max(0, Math.min(100, Number(pct) || 0))));
   ipcMain.handle('app:info', () => ({ version: app.getVersion(), electron: process.versions.electron, themes: THEMES, dataDir: app.getPath('userData') }));
   ipcMain.handle('app:openData', () => shell.openPath(app.getPath('userData')));
-  ipcMain.handle('epic:status', () => epicAccount.status());
-  ipcMain.handle('epic:login', () => epicAccount.login(win));
-  ipcMain.handle('epic:logout', () => epicAccount.logout());
+  ipcMain.handle('clips:list', (_e, id) => { const g = games.find((x) => x.id === id); return g && clipper() ? media(g.title, features.has('clips')) : []; });
+  ipcMain.handle('clips:capture', (_e, kind) => clipper()?.capture(kind === 'shot' ? 'shot' : 'clip') ?? false);
   ipcMain.handle('features:list', () => features.list());
   ipcMain.handle('features:set', (_e, id, on) => { features.set(String(id), on === true); return features.list(); });
   ipcMain.handle('preview:overlay', (_e, id) => previewOverlay(String(id || '')));
@@ -883,7 +886,9 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   app.whenReady().then(() => {
-    settings = { ...DEFAULT_SETTINGS, ...readJson('settings.json', {}) };
+    const had = { settings: readJson('settings.json', null), games: readJson('games.json', null), epic: !!readJson('epic.json', null), medal: medal.present() };
+    settings = { ...DEFAULT_SETTINGS, ...had.settings };
+    if (!settings.features) { settings.features = features.inherited(had) || {}; writeJson('settings.json', settings); }
     setLang(settings.lang);
     notifyStyle();
     ownStats = readJson('stats.json', {});
@@ -893,7 +898,7 @@ if (!app.requestSingleInstanceLock()) {
     features.init({
       getSettings: () => settings,
       saveSettings: (patch) => { settings = { ...settings, ...patch }; writeJson('settings.json', settings); },
-      game: (id) => games.find((g) => g.id === id),
+      hideOverlay: () => overlay.hide(), window: () => win,
       notify: async (g, n) => { const art = g.images?.hero || g.images?.cover; notify.push({ ...n, art, palette: await gameColors(art) }); },
     });
     overlay.onHidden(() => overlayGone().catch((e) => console.error('overlay close', e)));

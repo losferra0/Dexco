@@ -1,46 +1,19 @@
 // Clips, an official feature (see features.js). While a game runs, a hidden page (renderer/recorder.js) keeps its
 // last seconds in memory: the game's window from Chromium, and three audio tracks (game, Discord, microphone)
 // from glhelper. Nothing touches the disk until a clip is asked for (key or overlay): Videos\Dexco\<game>\.
-const { app, BrowserWindow, globalShortcut, ipcMain, shell } = require('electron');
+const { BrowserWindow, globalShortcut, ipcMain, shell } = require('electron');
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
-const { fileURLToPath, pathToFileURL } = require('url');
 const { t } = require('../renderer/i18n.js');
 const { lockWindow } = require('./lockWindow');
 const { gameWindow, HELPER } = require('./running');
-const medal = require('./medal');
+const { root, folder, own, write } = require('./media');
 
 let ctx = null;  // { getSettings, notify(n), game(id), saveSettings }
 let rec = null;  // { game, win, ready, audio, hwnd, live, timer, paused, key } for the running game
 let asked = null; // capture waiting for the page: { kind, resolve }
 
-const root = () => path.join(app.getPath('videos'), 'Dexco');
-const folder = (title) => path.join(root(), String(title).replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 100) || 'Game');
-// The path behind a file:// address the page sent, only when it is one of our clips or screenshots.
-function own(url) {
-  let p;
-  try { p = path.resolve(fileURLToPath(String(url))); } catch { return null; }
-  return p.toLowerCase().startsWith(root().toLowerCase() + path.sep) && ['.mp4', '.png'].includes(path.extname(p).toLowerCase()) ? p : null;
-}
-// Newest first: { type: 'clip' | 'shot', url, thumb, time, own }; own ones can be edited and deleted.
-function media(title, limit = 400) {
-  const dir = folder(title);
-  const url = (f) => pathToFileURL(f.path).href;
-  return [
-    ...medal.files(dir, ['.mp4']).map((f) => ({ type: 'clip', url: url(f), thumb: null, time: f.time, own: true })),
-    ...medal.files(dir, ['.png']).map((f) => ({ type: 'shot', url: url(f), thumb: url(f), time: f.time, own: true })),
-    ...medal.media(title),
-  ].sort((a, b) => b.time - a.time).slice(0, limit);
-}
-// Written under another name first: a full disk never leaves half a clip in the list.
-function write(dir, name, ext, data) {
-  fs.mkdirSync(dir, { recursive: true });
-  let file = path.join(dir, name + ext);
-  for (let n = 2; fs.existsSync(file); n++) file = path.join(dir, `${name} (${n})${ext}`);
-  try { fs.writeFileSync(file + '.tmp', data); fs.renameSync(file + '.tmp', file); } catch (e) { fs.rmSync(file + '.tmp', { force: true }); throw e; }
-  return pathToFileURL(file).href;
-}
 const stamp = () => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}.${p(d.getSeconds())}`; };
 
 // ---------- recording ----------
@@ -108,8 +81,6 @@ function done(data) { const a = asked; asked = null; a?.resolve(data); }
 const HANDLERS = {
   'rec:state': (e, live) => { if (rec && e.sender === rec.win.webContents) { rec.live = !!live; console.log(`[clip] ${live ? 'recording' : 'waiting for the window'}: ${rec.game.title}`); } },
   'rec:file': (e, data) => { if (rec && e.sender === rec.win.webContents) done(data ? Buffer.from(data) : null); },
-  'clips:list': (_e, id) => { const g = ctx.game(id); return g ? media(g.title) : []; },
-  'clips:capture': (_e, kind) => capture(kind === 'shot' ? 'shot' : 'clip'),
   'clips:read': (_e, url) => { const p = own(url); if (!p) throw new Error('not a clip'); return fs.promises.readFile(p); },
   // The shorter copy goes next to the clip it was made from, which stays as it is.
   'clips:copy': (_e, url, data) => { const p = own(url); if (!p) throw new Error('not a clip'); return write(path.dirname(p), path.parse(p).name.replace(/ \(\d+\)$/, ''), '.mp4', Buffer.from(data)); },
@@ -134,5 +105,5 @@ module.exports = {
   },
   // For the overlay: the key, and whether there is something to save now.
   info: () => ({ clip: ctx.getSettings().clipKey, live: !!rec?.live }),
-  own, folder,
+  capture,
 };

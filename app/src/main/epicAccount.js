@@ -2,7 +2,8 @@
 // Sign-in happens on Epic's own page in a launcher window; we keep the refresh token, encrypted with
 // Windows' DPAPI (safeStorage), in userData/epic.json. Uses the Epic Games Launcher's public OAuth client,
 // like the open-source launchers (Legendary, Heroic).
-const { app, BrowserWindow, safeStorage, session } = require('electron');
+// Official feature 'epic' (see features.js): until it is installed, nothing here contacts Epic.
+const { app, BrowserWindow, ipcMain, safeStorage, session } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { t } = require('../renderer/i18n.js');
@@ -14,6 +15,7 @@ const REDIRECT = `https://www.epicgames.com/id/api/redirect?clientId=${CLIENT}&r
 const GRAPHQL = 'https://graphql.epicgames.com/ue/graphql';
 
 const file = () => path.join(app.getPath('userData'), 'epic.json');
+let on = false; // installed
 let access = null; // { token, until }
 
 function saved() { try { return JSON.parse(fs.readFileSync(file(), 'utf8')); } catch { return null; } }
@@ -93,6 +95,7 @@ const defsCache = new Map(); // sandboxId -> { at, list }
 
 // The game's achievements in the launcher's format, with the account's unlocks when signed in.
 async function achievements(sandboxId) {
+  if (!on) return [];
   let d = defsCache.get(sandboxId);
   if (!d || Date.now() - d.at > 864e5) {
     const data = await graphql(DEFS, { sandboxId, locale: 'it' });
@@ -121,4 +124,14 @@ async function achievements(sandboxId) {
   });
 }
 
-module.exports = { login, logout, status, achievements };
+const HANDLERS = { 'epic:status': status, 'epic:logout': logout };
+module.exports = {
+  start(ctx) {
+    on = true;
+    for (const [k, fn] of Object.entries(HANDLERS)) ipcMain.handle(k, () => fn());
+    ipcMain.handle('epic:login', () => login(ctx.window()));
+  },
+  stop() { on = false; for (const k of [...Object.keys(HANDLERS), 'epic:login']) ipcMain.removeHandler(k); },
+  removed: logout,
+  achievements,
+};

@@ -104,4 +104,5 @@ async function followWindow(o) {
   }
 }
 
-module.exports = { detector, killGame, setMuted, focusGame, gameWindow, followWindow, isForeground, hasWindow, getVolume, setVolume, focusWindow, showDesktop, freezeGame, hasAntiCheat, HELPER };
+const pressKey = async (combo) => { await run(HELPER, ['key', combo]); };
+module.exports = { pressKey, detector, killGame, setMuted, focusGame, gameWindow, followWindow, isForeground, hasWindow, getVolume, setVolume, focusWindow, showDesktop, freezeGame, hasAntiCheat, HELPER };

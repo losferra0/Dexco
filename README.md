@@ -26,13 +26,12 @@ press the Xbox button, and get an in-game menu, as you would on a real console.
 - Every screen works with an Xbox, PlayStation or Switch controller, as well as keyboard and mouse. On-screen button hints match the controller you're using.
 - Opens full screen and starts with Windows if you want, like turning on a console.
 - A start-up animation plays when Dexco opens.
-- Put the controller on its dock (or turn it off) and Dexco makes way for the Windows desktop; pick it up and Dexco comes back, ready to play. You can turn this off in Settings › Controller.
 - Dexco also has an icon next to the clock (behind the taskbar's arrow): click it to open Dexco again when it's minimized.
 - Interface sounds, interface size, animations and themes are all adjustable.
 
 ### In-game overlay
 Press the **Xbox button** (or Alt+Shift+G) while playing:
-- Resume, change the game's volume, browse achievements, save a clip or a screenshot (with Clip installed), go back to the library, or close the game.
+- Resume, change the game's volume, browse achievements, save a clip or a screenshot (with Clip or Medal installed), go back to the library, or close the game.
 - **The game is paused while the overlay is open**, so your controller moves only the menu. Going back to the library keeps it paused (the story doesn't move on) and mutes it, as on a console. Games with anti-cheat are never paused.
 - **Close game** asks the game to quit first, so it can save, and forces it only if it doesn't respond.
 
@@ -43,15 +42,23 @@ Settings › Marketplace lists optional features made by Dexco, marked **Verifie
 them, Dexco tells you what each one does with your PC first, and you can remove them at any time. Only features that
 ship with Dexco can carry the badge: community themes and integrations can't.
 
-**Clip** is the first one:
+**Clip**
 - Saves the last 30 seconds, 1 minute or 2 minutes of play with a key (Alt+F8) or from the in-game overlay.
 - Records only the game's window, up to 1080p at 60 fps, with the game, Discord and your microphone on separate audio tracks.
 - Every game's page shows its clips. Watch them, shorten them from the start or the end, and keep only the audio tracks you want. The original stays as it was.
 - Plays the selected game's clips as a screensaver after 10 minutes idle.
 
+**Medal**, if you prefer that app: save clips with Medal from the in-game overlay, and watch them on the game's page. Needs Medal installed.
+
+**Break reminder** tells you how long you've been playing, over the game.
+
+**Desktop without the controller**: put the controller on its dock (or turn it off) and Dexco makes way for the Windows desktop; pick it up and Dexco comes back, ready to play.
+
+**Epic achievements** shows the achievements of your Epic games and, if you sign in, the ones you have unlocked.
+
 ### Notifications over your game
-- **Achievement unlocked** pop-ups in the game's colors (Steam and Epic).
-- **Break reminders** after a set play time.
+- **Achievement unlocked** pop-ups in the game's colors (Steam, and Epic with Epic achievements installed).
+- **Break reminders** after a set play time, with Break reminder installed.
 
 ![Notifications](screenshots/notifications.png)
 
@@ -107,8 +114,9 @@ It connects to these services, and sends them only what each one needs:
 
 - **Steam** (store.steampowered.com, api.steampowered.com, Steam's image servers): game names and IDs, to find covers, logos and artwork.
 - **GitHub** (github.com): checks for a new version of Dexco when it starts.
-- **Epic Games**: only if you sign in in Settings › Accounts. You sign in on Epic's own page,
-  and the token is stored encrypted on your PC (Windows DPAPI). Sign out in the same place.
+- **Epic Games**: only with Epic achievements installed from the Marketplace, to get your Epic games' achievements.
+  If you also sign in (Settings › Accounts), you do it on Epic's own page, and the token is stored encrypted on your PC
+  (Windows DPAPI). Sign out in the same place; removing the feature signs you out too.
 
 Clips stay on your PC, in Videos\Dexco. While a game runs, Clip keeps its last seconds in memory only, and writes them
 to disk when you ask for a clip. Nothing is recorded until you install it from Settings › Marketplace.

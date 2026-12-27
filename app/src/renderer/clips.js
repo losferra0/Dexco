@@ -10,21 +10,22 @@ const cl = {
   keys: [], a: 0, b: 0, len: 0, f: 0, // key frame times, start, end and length in seconds; focused control
   ctx: null, sound: {}, gains: {}, playing: [], busy: false, token: 0,
 };
-const hasClips = () => (st.features || []).some((f) => f.id === 'clips' && f.installed);
+const hasFeature = (id) => st.features.some((f) => f.id === id && f.installed);
+const canClip = () => hasFeature('clips') || hasFeature('medal'); // there are clips to show
 const cvid = $('clip-video');
 
 // ---------- grid ----------
 async function clipsLoad(g) {
-  const list = hasClips() ? await L.clipsList(g.id).catch(() => []) : [];
+  const list = canClip() ? await L.clipsList(g.id).catch(() => []) : [];
   if (st.cur?.id !== g.id) return;
   cl.list = list;
   $('clip-count').textContent = list.length ? String(list.length) : '';
-  $('tab-clip').hidden = !hasClips();
+  $('tab-clip').hidden = !canClip();
   $('clip-empty').hidden = list.length > 0;
-  $('clip-empty').textContent = t('Nessuna clip di questo gioco. Mentre giochi premi {key}, oppure apri il menu in gioco e scegli Salva clip.', { key: st.settings.clipKey || '–' });
+  $('clip-empty').textContent = t('Nessuna clip di questo gioco. Mentre giochi premi {key}, oppure apri il menu in gioco e scegli Salva clip.', { key: (hasFeature('clips') ? st.settings.clipKey : st.settings.medalClipKey) || '–' });
   $('clip-grid').replaceChildren(...list.map((m, i) => {
     const tile = el('button', 'ctile ' + m.type);
-    tile.tabIndex = -1;
+    tile.tabIndex = -1; tile.style.setProperty('--i', Math.min(i, 11));
     if (m.thumb) tile.style.backgroundImage = bgUrl(m.thumb);
     else { const v = el('video'); v.preload = 'metadata'; v.muted = true; v.src = m.url + '#t=0.5'; tile.append(v); }
     tile.append(el('small', null, (m.type === 'shot' ? t('Screenshot') + ' · ' : '') + new Date(m.time).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })));
@@ -55,19 +56,23 @@ function clipGridAct(a) {
 // ---------- player ----------
 const kept = () => Object.keys(TRACKS).filter((n) => cl.sound[n] && cl.on[n]);
 const changed = () => cl.a > 0 || cl.b < cl.len - 0.05 || kept().length < Object.keys(cl.sound).length;
-const controls = () => [...$('clip').querySelectorAll('[data-c]')].filter((b) => !b.hidden && !b.closest('[hidden]'));
+const controls = () => [...$('clip').querySelectorAll('[data-c]')].filter((b) => !b.hidden && !b.closest('[hidden], .wait'));
 async function clipOpen(m) {
   const token = ++cl.token;
   Object.assign(cl, { cur: m, tracks: null, on: {}, sound: {}, gains: {}, keys: [], a: 0, b: 0, len: 0, f: 0, busy: false });
-  st.stack.push('clip');
+  if (topView() !== 'clip') st.stack.push('clip');
   sfx('ok');
   $('clip').hidden = false;
+  $('clip-when').textContent = `${st.cur.title} · ${new Date(m.time).toLocaleString(locale(), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}`;
   const shot = m.type === 'shot';
   cvid.hidden = shot; $('clip-img').hidden = !shot;
-  $('clip-edit').hidden = true; $('clip-del').hidden = !m.own; $('clip-play').hidden = shot;
+  // Its place is kept while the file is read, so the video doesn't change size halfway through.
+  $('clip-edit').hidden = !m.own || shot; $('clip-edit').classList.add('wait'); $('clip-sound').hidden = false; $('clip-tracks').replaceChildren(); $('clip-time').textContent = '';
+  $('clip-del').hidden = !m.own; $('clip-play').hidden = shot;
   $('clip-note').textContent = '';
-  if (shot) { $('clip-img').src = m.url; clipControl(0, true); return; }
+  if (shot) { $('clip-img').src = m.url; clipControl(0, true); clipFly($('clip-img')); return; }
   cvid.muted = false; cvid.src = m.url;
+  clipFly(cvid);
   clipControl(0, true);
   if (m.own) {
     try {
@@ -92,26 +97,49 @@ async function clipOpen(m) {
       cvid.muted = Object.keys(sound).length > 0; // the tracks play instead of the file's mix
       $('clip-tracks').replaceChildren(...Object.keys(sound).map((n) => {
         const b = el('button', 'ctrack', t(TRACKS[n]));
+        b.insertAdjacentHTML('afterbegin', '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="t-on" d="m5.5 12.5 4.5 4.5 8.5-10"/><path class="t-off" d="m7 7 10 10M17 7 7 17"/></svg>');
         b.dataset.c = 'track'; b.dataset.n = n; b.tabIndex = -1; b.setAttribute('role', 'checkbox');
         return b;
       }));
       $('clip-sound').hidden = !Object.keys(sound).length;
-      $('clip-edit').hidden = false;
+      $('clip-edit').classList.remove('wait');
       clipDraw(); clipControl(controls().indexOf($('clip-play')), true);
-    } catch (e) { if (token !== cl.token) return; console.error('[clip] open', e); $('clip-note').textContent = t('Questa clip si può guardare ma non modificare.'); }
+    } catch (e) { if (token !== cl.token) return; console.error('[clip] open', e); $('clip-edit').hidden = true; $('clip-note').textContent = t('Questa clip si può guardare ma non modificare.'); }
   }
   if (token === cl.token) cvid.play().catch(() => {});
 }
-function clipClose() {
+// The clip grows out of its tile and goes back into it, so it is clear where it came from.
+const clipTile = () => $('clip-grid').children[cl.i]?.getBoundingClientRect();
+function clipShift(media) {
+  const a = clipTile(), b = media.getBoundingClientRect();
+  return a && b.width ? `translate(${a.left + a.width / 2 - b.left - b.width / 2}px, ${a.top + a.height / 2 - b.top - b.height / 2}px) scale(${a.width / b.width})` : 'none';
+}
+async function clipFly(media) {
+  const token = cl.token;
+  media.style.opacity = 0;
+  await Promise.race([new Promise((r) => media.addEventListener(media === cvid ? 'loadeddata' : 'load', r, { once: true })), wait(400)]);
+  media.style.opacity = '';
+  if (token !== cl.token) return;
+  if (reduced) media.animate([{ opacity: 0 }, { opacity: 1 }], 150);
+  else media.animate([{ transform: clipShift(media) }, { transform: 'none' }], { duration: 380, easing: E });
+}
+async function clipClose() {
   if (cl.busy) return;
   cl.token++;
+  const token = cl.token, media = cvid.hidden ? $('clip-img') : cvid;
   sfx('back');
-  cvid.pause(); soundStop(); cvid.removeAttribute('src'); cvid.load(); $('clip-img').removeAttribute('src');
+  cvid.pause(); soundStop();
+  st.stack.pop(); // the page under it takes the input at once
+  clipFocus(cl.i, true);
+  $('clip').classList.add('leaving');
+  await media.animate(reduced ? [{ opacity: 1 }, { opacity: 0 }] : [{ transform: 'none' }, { transform: clipShift(media), opacity: 1, offset: 0.99 }, { transform: clipShift(media), opacity: 0 }], { duration: reduced ? 100 : 220, easing: E, fill: 'forwards' }).finished.catch(() => {});
+  media.getAnimations().forEach((a) => a.cancel());
+  $('clip').classList.remove('leaving');
+  if (token !== cl.token) return; // another one was opened meanwhile
+  cvid.removeAttribute('src'); cvid.load(); $('clip-img').removeAttribute('src');
   for (const g of Object.values(cl.gains)) g.disconnect();
   Object.assign(cl, { cur: null, tracks: null, sound: {}, gains: {} });
   $('clip').hidden = true;
-  st.stack.pop();
-  clipFocus(cl.i, true);
 }
 
 // The separate tracks follow the picture: started again at its time after every play and seek.
@@ -129,7 +157,7 @@ function soundPlay() {
 }
 for (const e of ['playing', 'seeked']) cvid.addEventListener(e, soundPlay);
 for (const e of ['pause', 'waiting', 'seeking', 'ended']) cvid.addEventListener(e, soundStop);
-for (const e of ['play', 'pause']) cvid.addEventListener(e, () => { $('clip-play').textContent = cvid.paused ? t('▶ Guarda') : t('Pausa'); });
+for (const e of ['play', 'pause']) cvid.addEventListener(e, () => { $('clip-play').classList.toggle('playing', !cvid.paused); $('clip-play').querySelector('span').textContent = cvid.paused ? t('Guarda') : t('Pausa'); });
 (function follow() { // the marker on the bar, and the end of the chosen part
   requestAnimationFrame(follow);
   if (!cl.tracks) return;
@@ -225,10 +253,12 @@ async function clipDelete() {
   cvid.pause();
   if (!await ask(t('Eliminare questa clip?'), t('Finisce nel Cestino di Windows: da lì la puoi recuperare.'), t('Elimina'))) return clipControl(cl.f, true);
   const url = cl.cur.url;
+  cl.busy = true;
   cvid.removeAttribute('src'); cvid.load(); // a file being played can't be moved
   await wait(200);
   const ok = await L.clipsTrash(url).catch(() => false);
-  clipClose();
+  cl.busy = false;
+  await clipClose();
   if (!ok) toast(t('Impossibile eliminare la clip'));
   await clipsLoad(st.cur);
 }
@@ -261,16 +291,16 @@ function clipAct(a) {
   else if (a === 'right' || a === 'down') clipControl(cl.f + 1);
   else if (a === 'ok') clipRun(b);
 }
-$('clip').addEventListener('click', (e) => { const b = e.target.closest('[data-c]'); if (b && !cl.drag) { clipControl(controls().indexOf(b), true); if (b.dataset.c !== 'a' && b.dataset.c !== 'b') clipRun(b); } else if (e.target === cvid) clipPlay(); });
+$('clip').addEventListener('click', (e) => { const b = e.target.closest('[data-c]'); if (b) { clipControl(controls().indexOf(b), true); if (b.dataset.c !== 'a' && b.dataset.c !== 'b') clipRun(b); } else if (e.target === cvid) clipPlay(); });
 // Mouse: drag a handle, or click the bar to go there.
 $('clip-bar').addEventListener('pointerdown', (e) => {
   const at = (x) => { const r = $('clip-bar').getBoundingClientRect(); return Math.max(0, Math.min(1, (x - r.left) / r.width)) * cl.len; };
   const side = e.target.closest('[data-c]')?.dataset.c;
   if (!side) { cvid.currentTime = Math.max(cl.a, Math.min(cl.b - 0.05, at(e.clientX))); return; }
-  $('clip-bar').setPointerCapture(e.pointerId);
+  $('clip-bar').setPointerCapture(e.pointerId); $('clip-bar').classList.add('drag');
   const move = (m) => clipTrim(side, side === 'b' ? Math.round(at(m.clientX) * 2) / 2 : at(m.clientX));
   $('clip-bar').addEventListener('pointermove', move);
-  $('clip-bar').addEventListener('lostpointercapture', () => $('clip-bar').removeEventListener('pointermove', move), { once: true });
+  $('clip-bar').addEventListener('lostpointercapture', () => { $('clip-bar').removeEventListener('pointermove', move); $('clip-bar').classList.remove('drag'); }, { once: true });
 });
 
 // ---------- Marketplace: the official features ----------
@@ -278,15 +308,28 @@ async function featuresLoad() {
   try { st.features = await L.featuresList(); } catch { /* keep what was shown */ }
   if (topView() === 'settings') drawSettings();
 }
+const OPTIONS = { clips: 'Clip', medal: 'Clip', breaks: 'Notifiche', epic: 'Account' }; // where an installed feature's settings are
+let fresh = null; // the feature just installed, for the row's animation
+// Installing and removing adds and drops a category: the one on screen is found again by name, not by position.
+function settingsTo(id) { sset.cat = settingCats().findIndex((c) => c.id === id); sset.row = 0; drawSettings(); }
 async function featureSet(f, on) {
   if (on && !await consent(t('Installare {name}?', { name: t(f.name) }), f.asks.map((k) => t(k)), t('Installa'))) return;
-  if (!on && !await ask(t('Togliere {name}?', { name: t(f.name) }), t('Dexco smette di usarla subito. I file che hai già salvato restano dove sono.'), t('Togli'))) return;
-  st.features = await L.featureSet(f.id, on);
-  sfx('ok');
-  drawSettings();
-  if (st.cur) { if (det.sec === 'clip' && !hasClips()) det.sec = 'play'; clipsLoad(st.cur); }
+  if (!on && !await ask(t('Togliere {name}?', { name: t(f.name) }), t(f.leave || 'Dexco smette di usarla subito. I file che hai già salvato restano dove sono.'), t('Togli'))) return;
+  const row = sset.row;
+  try { st.features = await L.featureSet(f.id, on); } catch { toast(t('Impossibile salvare le impostazioni')); return; }
+  sfx(on ? 'ok' : 'back');
+  if (f.id === 'epic') st.epic = on ? await L.epicStatus().catch(() => null) : null;
+  fresh = on ? f.id : null;
+  if (topView() === 'settings') { settingsTo('market'); sset.row = row; drawSettings(); }
+  fresh = null;
+  if (!st.cur) return;
+  if (det.sec === 'clip' && !canClip()) showSection('play', true);
+  clipsLoad(st.cur);
+  if (f.id === 'epic' && st.cur.source === 'epic') loadAch(st.cur);
 }
-const marketRows = () => (st.features || []).map((f) => ({
-  type: 'action', verified: true, label: t(f.name), desc: t(f.desc), btn: f.installed ? t('Togli') : t('Installa'), danger: f.installed, run: () => featureSet(f, !f.installed),
+const marketRows = () => st.features.map((f) => ({
+  type: 'action', verified: true, icon: f.id, fresh: fresh === f.id, label: t(f.name), desc: t(f.desc),
+  where: f.installed && (OPTIONS[f.id] ? t('Installata. Le opzioni sono in Impostazioni › {where}.', { where: t(OPTIONS[f.id]) }) : t('Installata.')),
+  btn: f.installed ? t('Togli') : t('Installa'), tone: f.installed ? 'quiet' : 'go', run: () => featureSet(f, !f.installed),
 }));
 featuresLoad();

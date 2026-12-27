@@ -412,20 +412,23 @@ async function openDetail(g) {
   favLabel();
   $('ach-count').textContent = '';
   $('ach-list').replaceChildren(el('p', 'ach-empty', t('Caricamento obiettivi…')));
-  cl.i = 0; $('tab-clip').hidden = !hasClips(); clipsLoad(g);
+  cl.i = 0; $('tab-clip').hidden = !canClip(); clipsLoad(g);
   showSection('play', true);
   const shown = openView('detail');
+  await loadAch(g);
+  await shown;
+  if (topView() === 'detail' && det.sec === 'play') $('detail-play').focus({ preventScroll: true });
+}
+async function loadAch(g) {
   let list = [];
   try { list = (await L.gameDetails(g.id))?.achievements || []; } catch { /* shown as none */ }
   if (st.cur?.id === g.id) drawAchievements(list);
-  await shown;
-  if (topView() === 'detail' && det.sec === 'play') $('detail-play').focus({ preventScroll: true });
 }
 function drawAchievements(list) {
   // Unlocked first (newest first), then locked in game order.
   list = [...list.filter((a) => a.unlocked).sort((a, b) => (b.unlockedAt || '').localeCompare(a.unlockedAt || '')), ...list.filter((a) => !a.unlocked)];
   $('ach-count').textContent = list.length ? `${list.filter((a) => a.unlocked).length}/${list.length}` : '';
-  if (!list.length) { $('ach-list').replaceChildren(el('p', 'ach-empty', t('Nessun obiettivo disponibile per questo gioco.'))); return; }
+  if (!list.length) { $('ach-list').replaceChildren(el('p', 'ach-empty', st.cur.source === 'epic' && !hasFeature('epic') ? t('Per gli obiettivi Epic installa “Obiettivi Epic” dal Marketplace.') : t('Nessun obiettivo disponibile per questo gioco.'))); return; }
   $('ach-list').replaceChildren(...list.map((a, i) => {
     const r = el('div', 'ach' + (a.unlocked ? '' : ' locked') + (a.hidden && !a.unlocked ? ' secret' : ''));
     r.tabIndex = -1;
@@ -492,7 +495,7 @@ function playLabel() {
 
 // Yes/no dialog (keyboard, mouse, controller). Resolves true for the second button; with fields
 // ([{ label, secret, value }]) it resolves their values instead (false when cancelled).
-function ask(title, text, yes, fields) {
+function ask(title, text, yes, fields, safe) { // safe: the yes button isn't a warning
   $('ask-title').textContent = title;
   $('ask-text').textContent = text;
   $('ask-fields').replaceChildren(...(fields || []).map((f) => {
@@ -501,6 +504,7 @@ function ask(title, text, yes, fields) {
     l.append(i); return l;
   }));
   $('ask-yes').textContent = yes;
+  $('ask-yes').className = safe ? 'go' : 'danger';
   $('ask').hidden = false;
   sfx('ok');
   return new Promise((resolve) => { st.ask = { resolve, i: 0 }; askFocus(0); $('ask-fields').querySelector('input')?.focus(); });
@@ -645,11 +649,16 @@ const SICON = {
   sound: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
   account: '<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c.8-3.6 3.8-5.5 7.5-5.5s6.7 1.9 7.5 5.5"/>',
   info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8v.4"/>',
+  medal: '<circle cx="12" cy="14.5" r="5"/><path d="M9.5 10.2 6.5 4h4L12 7.5 13.5 4h4l-3 6.2"/>',
+  breaks: '<path d="M5 9.5h11v5a4.5 4.5 0 0 1-4.5 4.5h-2A4.5 4.5 0 0 1 5 14.5zM16 10.5h1.5a2.25 2.25 0 0 1 0 4.5H16M8.5 3.5v2.5M12.5 3.5v2.5"/>',
+  paddesk: '<rect x="3.5" y="4.5" width="17" height="11" rx="2"/><path d="M12 15.5v4M8.5 19.5h7"/>',
+  epic: '<path d="M8 4.5h8v5a4 4 0 0 1-8 0zM8 6H4.5v1.5A3.5 3.5 0 0 0 8 11M16 6h3.5v1.5A3.5 3.5 0 0 1 16 11M12 13.5v4M8.5 19.5h7"/>',
   market: '<path d="M4.5 9.5 6 4.5h12l1.5 5a2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0zM6 12v7.5h12V12"/>',
   clips: '<rect x="3" y="6.5" width="13" height="11" rx="2.5"/><path d="M16 10.5l4.5-2.5v8L16 13.5"/>',
   community: '<path d="M9.5 4.5h5v3a2.5 2.5 0 0 1-5 0zM4.5 14.5h5v3a2.5 2.5 0 0 1-5 0zM14.5 14.5h5v3a2.5 2.5 0 0 1-5 0zM12 10v2.5M7 14.5v-2h10v2"/>',
 };
 const REFRESH_STEPS = [5, 10, 15, 30, 60];
+const MEDAL_KEYS = ['', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12', 'Alt+F8', 'Alt+F9', 'Alt+F10', 'Ctrl+F8', 'Ctrl+F9'];
 const CLIP_KEYS = ['', 'F6', 'F7', 'F8', 'F9', 'F10', 'Alt+F8', 'Alt+F9', 'Alt+F10', 'Ctrl+F8', 'Ctrl+F9'];
 const mins = (m) => (m < 60 ? t('{n} min', { n: m }) : m % 60 ? t('{h} h {m} min', { h: Math.floor(m / 60), m: m % 60 }) : t(m === 60 ? '{n} ora' : '{n} ore', { n: m / 60 }));
 const sset = { cat: 0, row: 0, pane: 'rows' };
@@ -698,17 +707,21 @@ function settingCats() {
       toggle(t('Metti in pausa il gioco nel menu e in libreria'), t('Con l’overlay aperto o in libreria il gioco si ferma fino a quando riprendi, così non riceve nemmeno i comandi del controller. Non vale per i giochi con anti-cheat.'), 'freezeAway'),
       toggle(t('Silenzia il gioco in libreria'), t('Quando torni alla libreria dall’overlay, l’audio del gioco si ferma fino a quando riprendi.'), 'muteAway'),
     ] },
-    ...(hasClips() ? [{ id: 'clips', label: t('Clip'), rows: () => [
-      choice(t('Durata delle clip'), t('Quanti degli ultimi secondi di gioco salvare.'), 'clipSeconds', [30, 60, 120].map((n) => [n, n < 60 ? t('{n} secondi', { n }) : mins(n / 60)])),
-      choice(t('Tasto per salvare una clip'), t('Funziona mentre giochi. Dal controller: menu in gioco, Clip e screenshot, Salva clip.'), 'clipKey', CLIP_KEYS.map((k) => [k, k || t('Nessuno')])),
-      toggle(t('Registra Discord'), t('Su una traccia a parte: la puoi togliere da ogni clip. Vale per l’app di Discord, non per Discord nel browser.'), 'clipDiscord'),
-      toggle(t('Registra il microfono'), t('Su una traccia a parte: la puoi togliere da ogni clip.'), 'clipMic'),
+    ...(canClip() ? [{ id: 'clips', label: t('Clip'), rows: () => [
+      ...(hasFeature('clips') ? [
+        choice(t('Durata delle clip'), t('Quanti degli ultimi secondi di gioco salvare.'), 'clipSeconds', [30, 60, 120].map((n) => [n, n < 60 ? t('{n} secondi', { n }) : mins(n / 60)])),
+        choice(t('Tasto per salvare una clip'), t('Funziona mentre giochi. Dal controller: menu in gioco, Clip e screenshot, Salva clip.'), 'clipKey', CLIP_KEYS.map((k) => [k, k || t('Nessuno')])),
+        toggle(t('Registra Discord'), t('Su una traccia a parte: la puoi togliere da ogni clip. Vale per l’app di Discord, non per Discord nel browser.'), 'clipDiscord'),
+        toggle(t('Registra il microfono'), t('Su una traccia a parte: la puoi togliere da ogni clip.'), 'clipMic'),
+        { type: 'action', label: t('Cartella delle clip'), desc: t('In Video, dentro Dexco: una cartella per ogni gioco.'), btn: t('Apri'), run: () => L.clipsFolder() },
+      ] : [ // with both, the in-game menu uses Dexco's own
+        choice(t('Medal: tasto clip'), t('Lo stesso tasto impostato in Medal.'), 'medalClipKey', MEDAL_KEYS.map((k) => [k, k || t('Nessuno')])),
+        choice(t('Medal: tasto screenshot'), t('Lo stesso tasto impostato in Medal.'), 'medalShotKey', MEDAL_KEYS.map((k) => [k, k || t('Nessuno')])),
+      ]),
       choice(t('Salvaschermo'), t('Dopo quanto tempo senza usare il launcher partono le clip del gioco selezionato.'), 'saverMinutes', [[0, t('Mai')], ...[5, 10, 20, 30].map((m) => [m, t('dopo {t}', { t: mins(m) })])]),
-      { type: 'action', label: t('Cartella delle clip'), desc: t('In Video, dentro Dexco: una cartella per ogni gioco.'), btn: t('Apri'), run: () => L.clipsFolder() },
     ] }] : []),
     { id: 'controller', label: t('Controller'), rows: () => [
       toggle(t('Inverti A e B'), t('Conferma con B e torna indietro con A, come sulle console Nintendo. Vale anche nell’overlay.'), 'swapAB'),
-      toggle(t('Desktop quando il controller si scollega'), t('Quando riponi il controller sulla base, Dexco lascia il posto al desktop; quando lo riprendi torna in primo piano. Un gioco in corso non viene toccato.'), 'padDesktop'),
       choice(t('Sensibilità stick'), t('Quanto inclinare lo stick per muoverti nei menu.'), 'stick', [['high', t('Alta')], ['mid', t('Media')], ['low', t('Bassa')]]),
     ] },
     { id: 'notify', label: t('Notifiche'), rows: () => [
@@ -716,8 +729,7 @@ function settingCats() {
         set: async (v) => { await save({ notifyPos: v }); L.previewNotify(byId(st.focusId)?.id || st.home[0]?.id); } },
       choice(t('Durata'), t('Per quanto resta visibile ogni notifica.'), 'notifySeconds', [4, 6, 8, 10].map((n) => [n, t('{n} secondi', { n })])),
       toggle(t('Notifiche obiettivi'), t('Mostra un avviso con i colori del gioco quando sblocchi un obiettivo.'), 'notifyAch'),
-      toggle(t('Promemoria pausa'), t('Ti ricorda da quanto stai giocando.'), 'remind'),
-      ...(s.remind ? [
+      ...(hasFeature('breaks') ? [
         choice(t('Primo promemoria'), null, 'remindFirst', [60, 90, 120, 180, 240].map((m) => [m, t('dopo {t}', { t: mins(m) })])),
         choice(t('Poi ripeti'), null, 'remindEvery', [30, 60, 90, 120].map((m) => [m, t('ogni {t}', { t: mins(m) })])),
       ] : []),
@@ -730,7 +742,9 @@ function settingCats() {
         set: (v) => { localStorage.setItem('soundVolume', String(v)); sfx('ok'); drawSettings(); } },
     ] },
     { id: 'account', label: t('Account'), rows: () => [
-      st.epic
+      !hasFeature('epic')
+        ? { type: 'action', label: 'Epic Games', desc: t('Per gli obiettivi Epic installa “Obiettivi Epic” dal Marketplace.'), btn: t('Marketplace'), run: () => settingsTo('market') }
+        : st.epic
         ? { type: 'action', label: 'Epic Games', desc: t('Collegato come {name}. Serve per gli obiettivi Epic.', { name: st.epic.displayName }), btn: t('Esci'), danger: true, run: async () => { await L.epicLogout(); st.epic = null; toast(t('Account Epic scollegato.')); drawSettings(); } }
         : { type: 'action', label: 'Epic Games', desc: t('Accedi per vedere i tuoi obiettivi Epic (la password la scrivi sulla pagina di Epic).'), btn: t('Accedi'), run: epicLogin },
       { type: 'info', label: 'Steam, Xbox, EA, Ubisoft', desc: t('Letti dal PC, nessun accesso richiesto.'), value: t('Automatico') },
@@ -806,7 +820,7 @@ async function consent(title, lines, yes) {
   const theme = document.getElementById('community-theme');
   const media = theme?.getAttribute('media');
   theme?.setAttribute('media', 'not all');
-  try { return await ask(title, lines.map((l) => '• ' + l).join('\n'), yes); } finally {
+  try { return await ask(title, lines.map((l) => '• ' + l).join('\n'), yes, null, true); } finally {
     if (theme) { if (media == null) theme.removeAttribute('media'); else theme.setAttribute('media', media); }
   }
 }
@@ -870,10 +884,13 @@ function drawSettings() {
   $('set-rows').replaceChildren(...rows.map((r, i) => {
     const b = el('div', 'srow' + (r.type === 'info' ? ' static' : ''));
     b.tabIndex = -1;
+    if (r.icon) { b.classList.add('feat'); b.insertAdjacentHTML('beforeend', `<svg class="ficon" viewBox="0 0 24 24" aria-hidden="true">${SICON[r.icon]}</svg>`); }
+    if (r.fresh) b.classList.add('fresh');
     const t = el('div', 'stext');
     t.append(el('b', null, r.label));
     if (r.verified) { const v = el('span', 'verified', window.t('Verificato · fatto da Dexco')); v.insertAdjacentHTML('afterbegin', VERIFIED); t.append(v); }
     if (r.desc) t.append(el('small', null, r.desc));
+    if (r.where) t.append(el('small', 'where', r.where));
     b.append(t, control(r));
     b.onclick = (e) => { sset.row = i; sset.pane = 'rows'; const d = e.target.closest('[data-d]')?.dataset.d; const sw = e.target.closest('[data-v]')?.dataset.v; if (sw != null && r.type === 'color') { sfx('tab'); r.set(sw); } else rowAct(r, d ? Number(d) : undefined); };
     b.onmouseenter = () => { if (body.dataset.input === 'mouse') { sset.row = i; sset.pane = 'rows'; markSettings(); } };
@@ -895,7 +912,7 @@ function control(r) {
     for (const [k, t] of r.options) { const sw = el('span', 'sw' + (k === r.value ? ' on' : '')); sw.dataset.v = k; sw.title = window.t(t.label); sw.style.background = `linear-gradient(135deg, ${t.accent} 55%, ${t.bg} 55%)`; c.append(sw); }
     return c;
   }
-  if (r.type === 'action') return el('span', 'sbtn' + (r.danger ? ' danger' : ''), r.btn);
+  if (r.type === 'action') return el('span', 'sbtn' + (r.danger ? ' danger' : r.tone ? ' ' + r.tone : ''), r.btn);
   return el('span', 'sval', r.value || '');
 }
 // ok (dir undefined) or left/right (dir -1/1) on a row.
@@ -938,7 +955,7 @@ async function openSettings() {
   sfx('ok');
   st.stack.push('settings'); sset.row = 0; sset.pane = 'rows'; $('settings').hidden = false;
   drawSettings();
-  try { st.settings = await L.getSettings(); st.epic = await L.epicStatus?.(); drawSettings(); } catch { /* keep defaults shown */ }
+  try { st.settings = await L.getSettings(); st.epic = hasFeature('epic') ? await L.epicStatus() : null; drawSettings(); } catch { /* keep defaults shown */ }
   loadCommunity();
 }
 function closeSettings() {
@@ -1192,7 +1209,7 @@ async function saverStart() {
   const view = topView();
   const g = view === 'detail' ? st.cur : view === 'main' ? st.home[st.hIdx] : null;
   if (!g || st.launching || st.busy || st.ask || body.classList.contains('ingame') || document.hidden) return saverArm();
-  const clips = (hasClips() ? await L.clipsList(g.id).catch(() => []) : []).filter((m) => m.type === 'clip');
+  const clips = (canClip() ? await L.clipsList(g.id).catch(() => []) : []).filter((m) => m.type === 'clip');
   if (!clips.length || topView() !== view) return saverArm();
   for (let i = clips.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [clips[i], clips[j]] = [clips[j], clips[i]]; }
   Object.assign(saver, { on: true, list: clips, i: 0 });
