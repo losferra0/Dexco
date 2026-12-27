@@ -84,7 +84,7 @@ body.on #panel { opacity: 1; transform: none; }
 .mbtn kbd:empty { display: none; }
 .mbtn.focus { outline-color: var(--fg); background: color-mix(in srgb, var(--accent) 22%, transparent); }
 #m-note { margin: 0 0 1rem; }
-#m-grid { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; align-content: start; padding: .2rem .2rem 2rem; }
+#m-grid { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; grid-auto-rows: max-content; align-content: start; padding: .2rem .2rem 2rem; }
 .tile { position: relative; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: rgba(255,255,255,.06) center / cover no-repeat; outline: 2px solid transparent; outline-offset: 2px; cursor: pointer; transition: outline-color .15s, transform .2s var(--ease); }
 .tile video { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
 .tile.focus { outline-color: var(--fg); transform: scale(1.03); }
