@@ -1097,6 +1097,8 @@ const REPEAT = new Set(['up', 'down', 'left', 'right']);
 const DELAY = 350, RATE = 90;
 const STICK = { high: 0.3, mid: 0.5, low: 0.7 }; // dead zone per sensitivity
 const held = {}; // action -> next fire time (0 = fired once, no repeat)
+let ours = false; // the window had the focus at the last poll
+window.addEventListener('blur', () => { ours = false; }); // no poll runs while the game covers the window
 // Controller family, for the button glyphs shown in the UI (B / ○ / A for "back", LB / L1 / L for tabs).
 const padType = (id) => (/054c|dualsense|dualshock|playstation/i.test(id) ? 'ps' : /057e|nintendo|pro controller|joy-con/i.test(id) ? 'ns' : 'xbox');
 function poll(t) {
@@ -1105,7 +1107,8 @@ function poll(t) {
   if (!pads.length) return;
   const down = new Set();
   // Ignore input while another window (e.g. the game) has focus.
-  if (document.hasFocus()) for (const p of pads) {
+  const here = document.hasFocus();
+  if (here) for (const p of pads) {
     body.dataset.pad = padType(p.id);
     const swap = st.settings.swapAB, DEAD = STICK[st.settings.stick] || 0.5;
     for (const [i, a] of Object.entries(BTN)) if (p.buttons[i]?.pressed) down.add(swap && a === 'ok' ? 'back' : swap && a === 'back' ? 'ok' : a);
@@ -1115,9 +1118,12 @@ function poll(t) {
   }
   for (const a of Object.keys(held)) if (!down.has(a)) delete held[a];
   for (const a of down) {
-    if (!(a in held)) { held[a] = REPEAT.has(a) ? t + DELAY : 0; setInput('pad'); act(a); }
+    // Pressed before the focus came here ("Libreria" in the in-game menu): not for this page, where it would press Riprendi.
+    if (!(a in held) && !ours) held[a] = 0;
+    else if (!(a in held)) { held[a] = REPEAT.has(a) ? t + DELAY : 0; setInput('pad'); act(a); }
     else if (held[a] && t >= held[a]) { held[a] = t + RATE; act(a); }
   }
+  ours = here;
 }
 requestAnimationFrame(poll);
 
