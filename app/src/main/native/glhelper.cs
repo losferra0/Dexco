@@ -169,7 +169,10 @@ static class Win {
     if (IsIconic(h)) ShowWindowAsync(h, 9); // SW_RESTORE; async: a paused game would block us
     keybd_event(0x12, 0, 0, IntPtr.Zero); keybd_event(0x12, 0, 2, IntPtr.Zero); // an Alt tap lets a background process take the foreground
     SetForegroundWindow(h);
-    // Its return value is not proof (Windows may only flash the taskbar button): look at who is in front.
+    return Arrived(h);
+  }
+  // SetForegroundWindow's return value is not proof (Windows may only flash the taskbar button): look at who is in front.
+  static bool Arrived(IntPtr h) {
     for (int i = 0; i < 10; i++) { if (InFront(h)) return true; System.Threading.Thread.Sleep(30); }
     return false;
   }
@@ -183,9 +186,10 @@ static class Win {
   }
 
   public static bool FocusHwnd(IntPtr h) {
-    if (GetForegroundWindow() == h) return true;
+    if (InFront(h)) return true;
     keybd_event(0x12, 0, 0, IntPtr.Zero); keybd_event(0x12, 0, 2, IntPtr.Zero);
-    return SetForegroundWindow(h);
+    SetForegroundWindow(h);
+    return Arrived(h);
   }
 
   [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, int msg, IntPtr w, IntPtr l);

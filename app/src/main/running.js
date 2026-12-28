@@ -104,5 +104,18 @@ async function followWindow(o) {
   }
 }
 
+// Puts the launcher in front of a running game and makes sure it stays there: some games take the front back
+// as soon as they lose it. True once it kept the front through two pauses in a row, false when the game won.
+// o: { focus(): bool, stolen(): the game is in front, active(): go on, pause() }
+async function takeFront(o) {
+  for (let tries = 0, held = 0; tries < 10 && o.active(); tries++) {
+    const got = await o.focus();
+    await o.pause();
+    held = got && !(await o.stolen()) ? held + 1 : 0;
+    if (held === 2) return true;
+  }
+  return false;
+}
+
 const pressKey = async (combo) => { await run(HELPER, ['key', combo]); };
-module.exports = { pressKey, detector, killGame, setMuted, focusGame, gameWindow, followWindow, isForeground, hasWindow, getVolume, setVolume, focusWindow, showDesktop, freezeGame, hasAntiCheat, HELPER };
+module.exports = { pressKey, detector, killGame, setMuted, focusGame, gameWindow, followWindow, takeFront, isForeground, hasWindow, getVolume, setVolume, focusWindow, showDesktop, freezeGame, hasAntiCheat, HELPER };

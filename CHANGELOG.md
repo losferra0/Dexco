@@ -3,6 +3,8 @@
 ## Unreleased
 
 - **A filter in the Marketplace**: show everything, only themes or only extensions.
+- **The in-game menu no longer pauses the game**: it keeps running underneath. Going to the library still pauses it (Settings › In game).
+- Going from a game to the library: a game that took the front back left Dexco without the controller, or sent you back to the game. Dexco now makes sure it stays in front.
 
 ## 0.5.2 – 2026-12-27
 
