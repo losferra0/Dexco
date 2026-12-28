@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **A filter in the Marketplace**: show everything, only themes or only extensions.
+- **Settings with the controller or the keyboard**: left always goes back to the menu on the side and no longer changes the option you are on. To change an option, press A (Enter): left and right pick the value, then A or B (Esc) when you're done. Switches turn on and off with A.
 
 ## 0.5.2 – 2026-12-27
 
