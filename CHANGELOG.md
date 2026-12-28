@@ -3,6 +3,8 @@
 ## Unreleased
 
 - **A filter in the Marketplace**: show everything, only themes or only extensions.
+- **Marketplace extensions and themes are no longer in the installer**: Dexco downloads one when you install it, and deletes its files when you remove it. Installing it again downloads it again. What you made with it, like your clips, stays.
+- If you update from an earlier version, the ones you use are downloaded on their own the first time Dexco starts.
 
 ## 0.5.2 – 2026-12-27
 

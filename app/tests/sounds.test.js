@@ -13,8 +13,8 @@ test('every sound has its files, and nothing else is shipped', () => {
 });
 
 test('every sfx() names a sound that exists, and every sound is used', () => {
-  const used = new Set(['error', 'shot', 'clip']); // sent by main/clips.js with the notification
-  for (const f of ['app.js', 'clips.js', 'overlay.js', 'notify.js']) {
+  const used = new Set(['error', 'shot', 'clip']); // sent by extensions/clips/main.js with the notification
+  for (const f of ['app.js', 'clips.js', 'overlay.js', 'notify.js', '../../extensions/clips/editor.js']) {
     for (const line of read(f).split('\n')) {
       if (!/\bsfx\(|\btoast\(/.test(line)) continue;
       for (const [, args] of line.matchAll(/\bsfx\((.*?)\);/g)) for (const [, n] of args.replace(/=== '\w+'/g, '').matchAll(/'(\w+)'/g)) used.add(n);

@@ -1,5 +1,5 @@
 'use strict';
-// Hidden page that keeps the last seconds of the running game, already encoded, in memory (see main/clips.js).
+// Hidden page that keeps the last seconds of the running game, already encoded, in memory (see main.js).
 // All times are ms on performance.now(), minus the pauses: a paused game leaves no hole in the clip.
 const RATE = 48000, FRAME = 1024, BLOCK = 960; // audio: samples per second, per AAC frame, per block of the helper
 const KEY_MS = 500; // a key frame every half second: a clip can be cut there without encoding it again

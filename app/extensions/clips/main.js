@@ -1,4 +1,4 @@
-// Clips, an official feature (see features.js). While a game runs, a hidden page (renderer/recorder.js) keeps its
+// Clips, an official feature (see features.js). While a game runs, a hidden page (recorder.js) keeps its
 // last seconds in memory: the game's window and three audio tracks (game, Discord, microphone), from
 // glhelper. Nothing touches the disk until a clip is asked for (key or overlay): Videos\Dexco\<game>\.
 const { BrowserWindow, globalShortcut, ipcMain, sharedTexture, shell } = require('electron');
@@ -6,12 +6,8 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const readline = require('readline');
-const { t } = require('../renderer/i18n.js');
-const { lockWindow } = require('./lockWindow');
-const { gameWindow, HELPER } = require('./running');
-const { root, folder, own, write } = require('./media');
 
-let ctx = null;  // { getSettings, notify(n), game(id), saveSettings }
+let ctx = null;  // what Dexco gives its features (features.init in main.js)
 let rec = null;  // { game, win, ready, audio, video, chromium, hwnd, live, timer, paused, key } for the running game
 let asked = null; // capture waiting for the page: { kind, resolve }
 
@@ -22,10 +18,10 @@ const tell = (r, type, data) => { if (!r.win.isDestroyed()) r.win.webContents.se
 const seconds = () => Math.max(10, Math.min(120, Number(ctx.getSettings().clipSeconds) || 30));
 
 function begin(game) {
-  const win = new BrowserWindow({ show: false, webPreferences: { preload: path.join(__dirname, '..', 'preload.js'), backgroundThrottling: false } });
-  lockWindow(win);
+  const win = new BrowserWindow({ show: false, webPreferences: { preload: ctx.preload, backgroundThrottling: false } });
+  ctx.lockWindow(win);
   const r = rec = { game, win, audio: null, video: null, chromium: false, hwnd: null, live: false, paused: false, timer: null, key: null };
-  r.ready = win.loadFile(path.join(__dirname, '..', 'renderer', 'recorder.html'));
+  r.ready = win.loadFile(path.join(__dirname, 'recorder.html'));
   win.webContents.on('render-process-gone', () => { if (rec === r) { console.error('[clip] recorder page gone'); end(); } });
   r.ready.then(() => { if (rec !== r) return; listen(r); hotkey(r); follow(r); }, (e) => console.error('[clip]', e));
 }
@@ -42,7 +38,7 @@ function end() {
 }
 // The game's window, looked up again now and then: games replace it (launcher, change of screen mode).
 async function follow(r) {
-  const { id } = await gameWindow(r.game).catch(() => ({}));
+  const { id } = await ctx.gameWindow(r.game).catch(() => ({}));
   if (rec !== r) return;
   if (r.audio.exitCode != null) listen(r); // it failed: again
   if (id && (id !== r.hwnd || !r.live)) {
@@ -63,7 +59,7 @@ function fallback(r, why) {
 }
 function pictures(r) {
   r.video?.stdin.end();
-  const child = spawn(HELPER, ['video', r.hwnd, String(process.pid)], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+  const child = spawn(ctx.HELPER, ['video', r.hwnd, String(process.pid)], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
   const tex = [];
   let some = false, err = '';
   r.video = child;
@@ -90,7 +86,7 @@ function pictures(r) {
 function listen(r) {
   const s = ctx.getSettings();
   r.audio?.stdin.end();
-  const child = spawn(HELPER, ['audio', path.resolve(r.game.installDir), 'g' + (s.clipDiscord ? 'd' : '') + (s.clipMic ? 'm' : '')], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+  const child = spawn(ctx.HELPER, ['audio', path.resolve(r.game.installDir), 'g' + (s.clipDiscord ? 'd' : '') + (s.clipMic ? 'm' : '')], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
   r.audio = child;
   tell(r, 'audio-start');
   child.on('error', (e) => console.error('[clip] audio', e.message));
@@ -107,7 +103,7 @@ function hotkey(r) {
 
 // Saves the last seconds (or a screenshot) of the running game. Resolves true once the file is there.
 async function capture(kind) {
-  const r = rec;
+  const r = rec, { t } = ctx, { folder, write } = ctx.media;
   if (!r?.live || asked) return false;
   tell(r, 'save', kind);
   const data = await new Promise((resolve) => { asked = { kind, resolve }; setTimeout(() => done(null), 15000); });
@@ -122,11 +118,11 @@ function done(data) { const a = asked; asked = null; a?.resolve(data); }
 const HANDLERS = {
   'rec:state': (e, live) => { if (rec && e.sender === rec.win.webContents) { rec.live = !!live; if (!live && rec.video) { rec.video.stdin.end(); rec.video = null; } console.log(`[clip] ${live ? 'recording' : 'waiting for the window'}: ${rec.game.title}`); } },
   'rec:file': (e, data) => { if (rec && e.sender === rec.win.webContents) done(data ? Buffer.from(data) : null); },
-  'clips:read': (_e, url) => { const p = own(url); if (!p) throw new Error('not a clip'); return fs.promises.readFile(p); },
+  'clips:read': (_e, url) => { const p = ctx.media.own(url); if (!p) throw new Error('not a clip'); return fs.promises.readFile(p); },
   // The shorter copy goes next to the clip it was made from, which stays as it is.
-  'clips:copy': (_e, url, data) => { const p = own(url); if (!p) throw new Error('not a clip'); return write(path.dirname(p), path.parse(p).name.replace(/ \(\d+\)$/, ''), '.mp4', Buffer.from(data)); },
-  'clips:trash': async (_e, url) => { const p = own(url); if (!p) return false; await shell.trashItem(p); return true; }, // to the Recycle Bin
-  'clips:folder': () => { fs.mkdirSync(root(), { recursive: true }); return shell.openPath(root()); },
+  'clips:copy': (_e, url, data) => { const p = ctx.media.own(url); if (!p) throw new Error('not a clip'); return ctx.media.write(path.dirname(p), path.parse(p).name.replace(/ \(\d+\)$/, ''), '.mp4', Buffer.from(data)); },
+  'clips:trash': async (_e, url) => { const p = ctx.media.own(url); if (!p) return false; await shell.trashItem(p); return true; }, // to the Recycle Bin
+  'clips:folder': () => { const dir = ctx.media.root(); fs.mkdirSync(dir, { recursive: true }); return shell.openPath(dir); },
 };
 
 module.exports = {

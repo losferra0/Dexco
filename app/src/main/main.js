@@ -1,18 +1,18 @@
-const { app, BrowserWindow, ipcMain, shell, globalShortcut, dialog, Tray, Menu, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, globalShortcut, dialog, net, Tray, Menu, nativeImage } = require('electron');
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const libraries = require('./libraries');
 const { palette } = require('./palette');
 const artwork = require('./artwork');
-const { detector, killGame, setMuted, focusGame, gameWindow, followWindow, isForeground, hasWindow, getVolume, setVolume, focusWindow, showDesktop, freezeGame, hasAntiCheat } = require('./running');
+const { detector, killGame, setMuted, focusGame, gameWindow, followWindow, isForeground, hasWindow, getVolume, setVolume, focusWindow, showDesktop, freezeGame, hasAntiCheat, pressKey, HELPER } = require('./running');
 const notify = require('./notify');
 const stream = require('./stream');
 const updater = require('./updater');
 const { t, setLang } = require('../renderer/i18n.js');
 const features = require('./features');
-const { media } = require('./media');
-const medal = require('./medal');
+const mediaFiles = require('./media');
+const extensions = require('./extensions');
 const overlay = require('./overlay');
 const { lockWindow } = require('./lockWindow');
 const gamepad = require('./gamepad');
@@ -76,7 +76,7 @@ function communityDir(sub) {
 }
 // The official themes installed from the Marketplace, then the folders in themes\<id> (an official id wins).
 function listThemes() {
-  const own = features.list().filter((f) => f.theme && f.installed).map((f) => ({ ...readPackage('theme', path.join(__dirname, '..', 'themes', f.id)), official: true }));
+  const own = features.list().filter((f) => f.theme && f.installed).map((f) => ({ ...readPackage('theme', path.join(communityDir('extensions'), f.id)), official: true }));
   return [...own, ...scanDir('theme', communityDir('themes'), app.getVersion()).filter((p) => !own.some((o) => o.id === p.id))];
 }
 const activeTheme = () => (settings.theme === 'community' && settings.communityTheme ? listThemes().find((p) => p.id === settings.communityTheme && p.ok) || null : null);
@@ -314,8 +314,7 @@ async function watch(game, token) {
   if (alive()) finish(token);
 }
 
-// While a game runs: our own achievement pop-ups (store data polled: Steam every 15 s, Epic every minute)
-// and play-time reminders for this session (first after 2 hours, then every hour).
+// While a game runs: our own achievement pop-ups (store data polled: Steam every 15 s, Epic every minute).
 async function companion(token) {
   const g = token.game;
   const art = g.images?.hero || g.images?.cover;
@@ -324,18 +323,10 @@ async function companion(token) {
   const known = new Set((await unlocked()).map((a) => a.name));
   console.log(`[ach] ${g.title}: ${known.size} obiettivi già sbloccati, controllo ogni ${(g.source === 'epic' ? 60000 : 15000) / 1000} s`);
   const every = g.source === 'epic' ? 60000 : 15000;
-  let nextRemind = settings.remindFirst, lastCheck = Date.now();
+  let lastCheck = Date.now();
   while (session === token) {
     await wait(5000);
     if (session !== token) return;
-    const mins = (Date.now() - token.started) / 60000;
-    if (mins >= nextRemind) {
-      const m = Math.round(nextRemind), h = Math.floor(m / 60), r = m % 60;
-      const hs = t(h === 1 ? '{n} ora' : '{n} ore', { n: h });
-      const time = h ? (r ? t('{h} e {m} min', { h: hs, m: r }) : hs) : t('{n} min', { n: m });
-      if (features.has('breaks')) notify.push({ ...base, kind: 'remind', label: t('Promemoria'), title: t('Stai giocando da {time}', { time }), text: t('Che ne dici di una pausa? Sgranchisciti e riposa gli occhi.') });
-      nextRemind += settings.remindEvery;
-    }
     if (settings.notifyAch && Date.now() - lastCheck >= every) {
       lastCheck = Date.now();
       for (const a of await unlocked()) {
@@ -408,7 +399,7 @@ function syncPause(s) {
 // The official features follow the game being played: running, paused (or left for the library), gone.
 function tellFeatures() {
   const s = session;
-  features.session(s?.started && !SMOKE ? { game: s.game, paused: !!s.frozen || !!s.away } : null);
+  features.session(s?.started && !SMOKE ? { game: s.game, started: s.started, paused: !!s.frozen || !!s.away } : null);
 }
 
 // Overlay closed over a running game: back in front (Windows may pick the launcher instead) and resumed.
@@ -506,25 +497,6 @@ async function toggleOverlay() {
   syncPause(s); // after the overlay took the front
 }
 
-// Pad put on its dock (it disconnects): Dexco leaves the screen to the Windows desktop. Picked up again: Dexco
-// comes back with its own animation. A game being played is left alone both ways: the battery may have died, or
-// the player moved to the mouse.
-let deskTimer = null;
-function padPresence(connected) {
-  if (!features.has('paddesk') || !win || (session && !session.away)) return;
-  console.log(`[pad] ${connected ? 'collegato: mostro il launcher' : 'scollegato: passo al desktop'}`);
-  clearTimeout(deskTimer);
-  if (connected) {
-    front();
-    focusWindow(win).catch(() => {}); // Windows often refuses win.focus() when another program is in front
-    win.webContents.send('pad:wake');
-  } else {
-    overlay.hide(); // the preview from Settings
-    if (win.isMinimized()) return;
-    win.webContents.send('pad:sleep');
-    deskTimer = setTimeout(() => { if (session?.away) showDesktop(); else win?.minimize(); }, 350); // after the page's animation
-  }
-}
 // What saves clips from the overlay: Dexco's own when installed, otherwise Medal.
 const clipper = () => features.get('clips') || features.get('medal');
 async function overlayInfo(g, extra) {
@@ -635,10 +607,10 @@ function setupIpc() {
   ipcMain.handle('game:volume', (_e, pct) => session?.started && setVolume(session.game, Math.max(0, Math.min(100, Number(pct) || 0))));
   ipcMain.handle('app:info', () => ({ version: app.getVersion(), electron: process.versions.electron, themes: THEMES, dataDir: app.getPath('userData') }));
   ipcMain.handle('app:openData', () => shell.openPath(app.getPath('userData')));
-  ipcMain.handle('clips:list', (_e, id) => { const g = games.find((x) => x.id === id); return g && clipper() ? media(g.title, features.has('clips')) : []; });
+  ipcMain.handle('clips:list', (_e, id) => { const g = games.find((x) => x.id === id); return g && clipper() ? mediaFiles.media(g.title, features.has('clips')) : []; });
   ipcMain.handle('clips:capture', (_e, kind) => clipper()?.capture(kind === 'shot' ? 'shot' : 'clip') ?? false);
   ipcMain.handle('features:list', () => features.list());
-  ipcMain.handle('features:set', (_e, id, on) => { features.set(String(id), on === true); return features.list(); });
+  ipcMain.handle('features:set', async (_e, id, on) => { await features.set(String(id), on === true); return features.list(); });
   ipcMain.handle('preview:overlay', (_e, id) => previewOverlay(String(id || '')));
   ipcMain.handle('preview:notify', (_e, id, delay) => previewNotify(String(id || ''), Math.min(60000, Number(delay) || 0)));
   ipcMain.handle('win:minimize', () => win?.minimize());
@@ -890,7 +862,7 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   app.whenReady().then(() => {
-    const had = { settings: readJson('settings.json', null), games: readJson('games.json', null), epic: !!readJson('epic.json', null), medal: medal.present() };
+    const had = { settings: readJson('settings.json', null), games: readJson('games.json', null), epic: !!readJson('epic.json', null), medal: fs.existsSync(path.join(process.env.LOCALAPPDATA || '', 'Medal', 'Medal.exe')) };
     settings = { ...DEFAULT_SETTINGS, ...had.settings };
     if (!settings.features) { settings.features = features.inherited(had) || {}; writeJson('settings.json', settings); }
     setLang(settings.lang);
@@ -902,7 +874,15 @@ if (!app.requestSingleInstanceLock()) {
     features.init({
       getSettings: () => settings,
       saveSettings: (patch) => { settings = { ...settings, ...patch }; writeJson('settings.json', settings); },
-      hideOverlay: () => overlay.hide(), window: () => win,
+      hideOverlay: () => overlay.hide(), window: () => win, front, playing: () => session,
+      t, preload: path.join(__dirname, '..', 'preload.js'), lockWindow, media: mediaFiles, gameWindow, HELPER, pressKey, focusWindow, showDesktop,
+      files: extensions.store({
+        root: communityDir('extensions'),
+        // Run from the source: the files next to it, no download.
+        read: app.isPackaged ? extensions.online(net.fetch, app.getVersion()) : (id, name) => fs.promises.readFile(path.join(__dirname, '..', '..', 'extensions', id, name)),
+      }),
+      forget: (name) => fs.rmSync(file(name), { force: true }),
+      changed: () => { themeChanged(); win?.webContents.send('features:changed'); },
       notify: async (g, n) => { const art = g.images?.hero || g.images?.cover; notify.push({ ...n, art, palette: await gameColors(art) }); },
     });
     overlay.onHidden(() => overlayGone().catch((e) => console.error('overlay close', e)));
@@ -934,7 +914,7 @@ if (!app.requestSingleInstanceLock()) {
       onToggle: toggleOverlay,
       onNav: (a) => {
         if (settings.swapAB && (a === 'ok' || a === 'back')) a = a === 'ok' ? 'back' : 'ok'; if (overlay.isOpen()) overlay.send(a); else if (a === 'back') win?.webContents.send('pad:back'); },
-      onPresence: padPresence,
+      onPresence: features.presence,
       wantNav: () => overlay.isOpen() || (!!win && panels.isShownIn(win)),
     });
     const startUpdater = () => updater.init((ch, data) => win?.webContents.send(ch, data));

@@ -39,8 +39,10 @@ Press the **Xbox button** (or Alt+Shift+G) while playing:
 
 ### Marketplace: features you choose
 Settings › Marketplace lists optional features made by Dexco, marked **Verified**. They are off until you install
-them, Dexco tells you what each one does with your PC first, and you can remove them at any time. Only features that
-ship with Dexco can carry the badge: community themes and integrations can't. **Show** at the top narrows the list to
+them, Dexco tells you what each one does with your PC first, and you can remove them at any time. They aren't in the
+installer: Dexco downloads one from this repository (`app/extensions`) when you install it, checks that it is exactly
+the one made for your version, and deletes it when you remove it. Clips you saved stay. Only features made by Dexco can
+carry the badge: community themes and integrations can't. **Show** at the top narrows the list to
 themes or extensions.
 
 **Dexco 3D**, a theme
@@ -117,7 +119,7 @@ Dexco doesn't collect data about you and has no analytics. It reads your game li
 It connects to these services, and sends them only what each one needs:
 
 - **Steam** (store.steampowered.com, api.steampowered.com, Steam's image servers): game names and IDs, to find covers, logos and artwork.
-- **GitHub** (github.com): checks for a new version of Dexco when it starts.
+- **GitHub** (github.com, raw.githubusercontent.com): checks for a new version of Dexco when it starts, and downloads what you install from the Marketplace.
 - **Epic Games**: only with Epic achievements installed from the Marketplace, to get your Epic games' achievements.
   If you also sign in (Settings › Accounts), you do it on Epic's own page, and the token is stored encrypted on your PC
   (Windows DPAPI). Sign out in the same place; removing the feature signs you out too.
