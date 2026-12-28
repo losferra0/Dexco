@@ -37,25 +37,28 @@ async function released(max = 1500) {
 
 // Calls onChange(connected) when a pad appears or the last one goes away. What is there on the first call is not
 // a change. A wireless pad can drop out for a moment: gone counts only after `off` ms.
+// .slept(): the PC went to sleep. A pad that was there counts as new if it is there again afterwards.
 function presence(onChange, { on = 300, off = 1500 } = {}) {
   let state, last, since;
-  return (connected, now) => {
+  const feed = (connected, now) => {
     if (connected !== last) { last = connected; since = now; }
     if (state === undefined) state = connected;
     else if (connected !== state && now - since >= (connected ? on : off)) { state = connected; onChange(state); }
   };
+  feed.slept = () => { if (state) state = null; last = undefined; };
+  return feed;
 }
 
 // onToggle(): Guide pressed, or View+Menu together (for when Game Bar / Steam keep the Guide button).
 // onNav(action): menu navigation, only while wantNav() is true (the overlay is open).
-// onPresence(connected): see presence().
+// onPresence(connected): see presence(). Returns { slept }, also there.
 function start({ onToggle, onNav, wantNav, onPresence }) {
   const getState = load();
-  if (!getState) return () => {};
+  if (!getState) return { slept() {} };
   const prev = [0, 0, 0, 0];
   const held = {}; // action -> next repeat time
   const present = presence(onPresence);
-  const timer = setInterval(() => {
+  setInterval(() => {
     const now = Date.now();
     const down = new Set();
     anyDown = false;
@@ -81,7 +84,7 @@ function start({ onToggle, onNav, wantNav, onPresence }) {
       else if (held[a] && now >= held[a]) { held[a] = now + RATE; onNav(a); }
     }
   }, 16);
-  return () => clearInterval(timer);
+  return { slept: present.slept };
 }
 
 module.exports = { start, released, presence };

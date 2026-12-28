@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell, globalShortcut, dialog, Tray, Menu, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, globalShortcut, dialog, Tray, Menu, nativeImage, powerMonitor } = require('electron');
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -16,6 +16,7 @@ const medal = require('./medal');
 const overlay = require('./overlay');
 const { lockWindow } = require('./lockWindow');
 const gamepad = require('./gamepad');
+const display = require('./display');
 const { scanDir, readPackage, describePermissions } = require('./community/manifest');
 const communityThemes = require('./community/themes');
 const localApi = require('./community/localApi');
@@ -507,23 +508,60 @@ async function toggleOverlay() {
 }
 
 // Pad put on its dock (it disconnects): Dexco leaves the screen to the Windows desktop. Picked up again: Dexco
-// comes back with its own animation. A game being played is left alone both ways: the battery may have died, or
-// the player moved to the mouse.
-let deskTimer = null;
+// comes back. Both ways it fades, like any window over the desktop; with the screen off or the PC asleep it lights
+// the screen and opens with the page's animation instead. A game being played is left alone both ways: the battery
+// may have died, or the player moved to the mouse.
+let deskTimer = null, fadeTimer = null;
+let atUnlock = null; // the pad came back on the lock screen: { dark }, shown once unlocked
+let locked = false;
+function fade(to, ms, done) {
+  clearInterval(fadeTimer);
+  const from = win.getOpacity(), t0 = Date.now();
+  fadeTimer = setInterval(() => {
+    const k = Math.min(1, (Date.now() - t0) / ms);
+    win?.setOpacity(from + (to - from) * k * k * (3 - 2 * k));
+    if (k === 1 || !win) { clearInterval(fadeTimer); if (win) done?.(); }
+  }, 16);
+}
+function padFront(dark) {
+  clearTimeout(deskTimer); clearInterval(fadeTimer);
+  if (dark) { win.webContents.send('pad:cover'); win.setOpacity(1); }
+  else if (win.isMinimized() || !win.isFocused()) win.setOpacity(0);
+  front();
+  focusWindow(win).catch(() => {}); // Windows often refuses win.focus() when another program is in front
+  if (dark) deskTimer = setTimeout(() => win?.webContents.send('pad:wake'), display.warmup());
+  // Windows plays its own zoom on a window that comes back: the fade starts after it.
+  else deskTimer = setTimeout(() => { if (!win) return; win.webContents.send('pad:fade'); fade(1, 450); }, 250);
+}
 function padPresence(connected) {
   if (!features.has('paddesk') || !win || (session && !session.away)) return;
   console.log(`[pad] ${connected ? 'collegato: mostro il launcher' : 'scollegato: passo al desktop'}`);
-  clearTimeout(deskTimer);
+  atUnlock = null;
   if (connected) {
-    front();
-    focusWindow(win).catch(() => {}); // Windows often refuses win.focus() when another program is in front
-    win.webContents.send('pad:wake');
+    const dark = display.dark();
+    if (dark) display.light();
+    if (locked) atUnlock = { dark }; else padFront(dark);
   } else {
+    clearTimeout(deskTimer); clearInterval(fadeTimer);
     overlay.hide(); // the preview from Settings
     if (win.isMinimized()) return;
     win.webContents.send('pad:sleep');
-    deskTimer = setTimeout(() => { if (session?.away) showDesktop(); else win?.minimize(); }, 350); // after the page's animation
+    fade(0, 350, async () => {
+      if (session?.away) await showDesktop(); else win.minimize();
+      deskTimer = setTimeout(() => win?.setOpacity(1), 400); // out of sight by now: any other way back shows it whole
+    });
   }
+}
+function watchScreen(pad) {
+  display.watch(win, powerMonitor);
+  powerMonitor.on('suspend', pad.slept);
+  powerMonitor.on('lock-screen', () => { locked = true; });
+  powerMonitor.on('unlock-screen', () => {
+    locked = false;
+    const s = atUnlock;
+    atUnlock = null;
+    if (s && win && !(session && !session.away)) padFront(s.dark);
+  });
 }
 // What saves clips from the overlay: Dexco's own when installed, otherwise Medal.
 const clipper = () => features.get('clips') || features.get('medal');
@@ -930,13 +968,14 @@ if (!app.requestSingleInstanceLock()) {
     if (!globalShortcut.register(OVERLAY_KEY, toggleOverlay)) console.error('shortcut taken', OVERLAY_KEY);
     // Pad input to the overlay while it is open; on the launcher's panel page (the web page has
     // the focus, so the launcher doesn't see the pad) B goes back.
-    gamepad.start({
+    const pad = gamepad.start({
       onToggle: toggleOverlay,
       onNav: (a) => {
         if (settings.swapAB && (a === 'ok' || a === 'back')) a = a === 'ok' ? 'back' : 'ok'; if (overlay.isOpen()) overlay.send(a); else if (a === 'back') win?.webContents.send('pad:back'); },
       onPresence: padPresence,
       wantNav: () => overlay.isOpen() || (!!win && panels.isShownIn(win)),
     });
+    watchScreen(pad);
     const startUpdater = () => updater.init((ch, data) => win?.webContents.send(ch, data));
     if (win.webContents.isLoading()) win.webContents.once('did-finish-load', startUpdater); else startUpdater();
     // Moonlight connected (Sunshine's log): replay the start-up animation once the picture is on the
