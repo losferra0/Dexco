@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { presence } = require('../src/main/gamepad');
 const { tracker } = require('../src/main/display');
+const { isPad, instanceId } = require('../src/main/btPads');
 
 // steps: [time in ms, a pad is connected]
 function run(steps) {
@@ -46,4 +47,15 @@ test('display: dark while off and just after, with time for the monitor to warm 
   assert.equal(d.dark(), true); assert.equal(d.warmup(), 1500);
   now += 14500;
   assert.equal(d.dark(), false); assert.equal(d.warmup(), 0);
+});
+
+test('Bluetooth pads: PlayStation, Switch and Low Energy ones count; XInput, USB and other devices do not', () => {
+  const bt = (more, usage = 5, id = '1124') => isPad({ page: 1, usage, name: `\\\\?\\HID#{0000${id}-0000-1000-8000-00805f9b34fb}_${more}#9&1f&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}` });
+  assert.ok(bt('VID&0002054c_PID&0ce6')); // DualSense
+  assert.ok(bt('VID&0002057e_PID&2009', 4)); // Switch Pro
+  assert.ok(bt('Dev_VID&022dc8_PID&6012_REV&0001_e417d8', 5, '1812')); // Low Energy
+  assert.ok(!bt('VID&0002045e_PID&02fd&IG_00')); // Xbox: XInput's
+  assert.ok(!bt('VID&0002046d_PID&b342', 6)); // keyboard
+  assert.ok(!isPad({ page: 1, usage: 4, name: '\\\\?\\HID#VID_1234&PID_BEAD#1&2&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}' })); // virtual joystick
+  assert.equal(instanceId('\\\\?\\HID#{00001124-0000-1000-8000-00805f9b34fb}_VID&0002054c_PID&0ce6#9&1f&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}'), 'HID\\{00001124-0000-1000-8000-00805f9b34fb}_VID&0002054c_PID&0ce6\\9&1f&0&0000');
 });

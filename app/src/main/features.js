@@ -30,7 +30,7 @@ const FEATURES = [
   },
   {
     id: 'paddesk', name: 'Desktop senza controller',
-    desc: 'Quando riponi il controller sulla base, Dexco lascia il posto al desktop; quando lo riprendi torna in primo piano. Un gioco in corso non viene toccato.',
+    desc: 'Quando spegni il controller o lo riponi sulla base, Dexco lascia il posto al desktop; quando lo riaccendi torna in primo piano. Un gioco in corso non viene toccato.',
     asks: ['Ridurre Dexco a icona quando il controller si scollega, e riaprirlo quando si ricollega'],
     load: () => ({}), // main.js asks has('paddesk')
   },
