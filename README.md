@@ -40,7 +40,8 @@ Press the **Xbox button** (or Alt+Shift+G) while playing:
 ### Marketplace: features you choose
 Settings › Marketplace lists optional features made by Dexco, marked **Verified**. They are off until you install
 them, Dexco tells you what each one does with your PC first, and you can remove them at any time. Only features that
-ship with Dexco can carry the badge: community themes and integrations can't.
+ship with Dexco can carry the badge: community themes and integrations can't. **Show** at the top narrows the list to
+themes or extensions.
 
 **Dexco 3D**, a theme
 - Black and red, with raised buttons lit like the logo: launcher, in-game menu and notifications.

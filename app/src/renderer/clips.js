@@ -330,9 +330,13 @@ async function featureSet(f, on) {
   clipsLoad(st.cur);
   if (f.id === 'epic' && st.cur.source === 'epic') loadAch(st.cur);
 }
-const marketRows = () => st.features.map((f) => ({
+const marketRows = () => [
+  { type: 'choice', label: t('Mostra'), value: sset.market, options: [['all', t('Tutti')], ['themes', t('Temi')], ['ext', t('Estensioni')]], set: (v) => { sset.market = v; drawSettings(); } },
+  ...st.features.filter((f) => sset.market === 'all' || !!f.theme === (sset.market === 'themes')).map(featureRow),
+];
+const featureRow = (f) => ({
   type: 'action', verified: true, icon: f.id, fresh: fresh === f.id, label: t(f.name), desc: t(f.desc),
   where: f.installed && (f.theme ? t('Installato. Per cambiare tema: Impostazioni › {where}.', { where: t(OPTIONS[f.id]) }) : OPTIONS[f.id] ? t('Installata. Le opzioni sono in Impostazioni › {where}.', { where: t(OPTIONS[f.id]) }) : t('Installata.')),
   btn: f.installed ? t('Togli') : t('Installa'), tone: f.installed ? 'quiet' : 'go', run: () => featureSet(f, !f.installed),
-}));
+});
 featuresLoad();
