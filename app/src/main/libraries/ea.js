@@ -5,6 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
+const { unescape } = require('../xml');
 
 const KEYS = ['HKLM\\SOFTWARE\\WOW6432Node\\EA Games', 'HKLM\\SOFTWARE\\EA Games'];
 
@@ -33,11 +34,11 @@ function readInstallerData(dir) {
     if (/<trial>1<\/trial>/.test(l)) continue;
     const fp = (l.match(/<filePath>([^<]+)</) || [])[1];
     if (!fp) continue;
-    exe = path.join(dir, fp.replace(/^\[[^\]]*\]/, ''));
-    args = (l.match(/<parameters>([^<]*)</) || [])[1];
+    exe = path.join(dir, unescape(fp).replace(/^\[[^\]]*\]/, ''));
+    args = unescape((l.match(/<parameters>([^<]*)</) || [])[1]);
     break;
   }
-  return { title, contentId, exe, args };
+  return { title: unescape(title), contentId, exe, args };
 }
 
 async function scan() {

@@ -1,6 +1,6 @@
 // Small native helper for the launcher, built with the .NET Framework compiler that ships with Windows:
 //   build/make-helper.cmd  ->  src/main/native/glhelper.exe
-// Commands (the game is identified by its install folder; every process running from it counts):
+// Commands (the game is identified by its install folder, every process running from it counts, or by the path of its exe):
 //   glhelper mute <dir> 1|0   mute / unmute the game's audio sessions on every output device; prints the count
 //   glhelper focus <dir>      brings the game's main window to the front; prints 1 or 0
 //   glhelper win <dir>        prints "<hwnd> <1|0>": the game's main window (0: none) and whether it is in front
@@ -100,11 +100,13 @@ static class Program {
   // Games shipping an anti-cheat: pausing them could get the player kicked, so they are never frozen.
   static bool AntiCheat(string dir) {
     try {
-      foreach (var d in System.IO.Directory.EnumerateDirectories(dir, "*", System.IO.SearchOption.AllDirectories)) {
+      var all = System.IO.SearchOption.AllDirectories;
+      if (System.IO.File.Exists(dir)) { dir = System.IO.Path.GetDirectoryName(dir); all = System.IO.SearchOption.TopDirectoryOnly; }
+      foreach (var d in System.IO.Directory.EnumerateDirectories(dir, "*", all)) {
         var n = System.IO.Path.GetFileName(d).ToLowerInvariant();
         if (n == "easyanticheat" || n == "battleye" || n == "eac" || n == "vanguard" || n.StartsWith("easyanticheat")) return true;
       }
-      foreach (var f in System.IO.Directory.EnumerateFiles(dir, "*", System.IO.SearchOption.AllDirectories)) {
+      foreach (var f in System.IO.Directory.EnumerateFiles(dir, "*", all)) {
         var n = System.IO.Path.GetFileName(f).ToLowerInvariant();
         if (n.StartsWith("easyanticheat") || n.StartsWith("beservice") || n.StartsWith("battleye") || n == "eac_launcher.exe" || n.Contains("anticheat")) return true;
       }
@@ -113,13 +115,14 @@ static class Program {
   }
 
   public static HashSet<int> GamePids(string dir) {
-    dir = dir.TrimEnd('\\', '/') + "\\";
+    bool one = System.IO.File.Exists(dir); // a game in a folder shared with other programs: its exe alone
+    if (!one) dir = dir.TrimEnd('\\', '/') + "\\";
     var set = new HashSet<int>();
     foreach (var p in Process.GetProcesses()) {
       var h = OpenProcess(0x1000, false, p.Id);
       if (h == IntPtr.Zero) continue;
       var sb = new StringBuilder(1024); int n = sb.Capacity;
-      if (QueryFullProcessImageName(h, 0, sb, ref n) && sb.ToString().StartsWith(dir, StringComparison.OrdinalIgnoreCase)) set.Add(p.Id);
+      if (QueryFullProcessImageName(h, 0, sb, ref n) && (one ? sb.ToString().Equals(dir, StringComparison.OrdinalIgnoreCase) : sb.ToString().StartsWith(dir, StringComparison.OrdinalIgnoreCase))) set.Add(p.Id);
       CloseHandle(h);
     }
     return set;

@@ -4,6 +4,9 @@ const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { execFileSync } = require('child_process');
+const { locale } = require('../../renderer/i18n.js');
+
+const LANGUAGE = { it: 'italian', de: 'german', fr: 'french' };
 
 // Tools/redistributables that have appmanifests but aren't games.
 // Redistributables, Linux runtimes, Proton, EAC/BattlEye runtimes, SteamVR, Ubisoft Connect Services; the name regex below catches more.
@@ -156,7 +159,7 @@ function accountId(root) {
   return newest?.id || null;
 }
 
-// Full achievement list (Italian text when the schema has it, else English).
+// Full achievement list, in Dexco's language when the schema has it, else in English.
 function achievementList(root, acct, appid) {
   try {
     const dir = path.join(root, 'appcache', 'stats');
@@ -165,7 +168,7 @@ function achievementList(root, acct, appid) {
     const schema = Object.values(parseBinaryVdf(fs.readFileSync(schemaFile)))[0]?.stats || {};
     let user = {};
     try { user = parseBinaryVdf(fs.readFileSync(path.join(dir, `UserGameStats_${acct}_${appid}.bin`))).cache || {}; } catch { /* never played */ }
-    const txt = (t) => (typeof t === 'object' ? t?.italian || t?.english || Object.values(t || {})[0] : t) || '';
+    const txt = (t) => (typeof t === 'object' ? t?.[LANGUAGE[locale().slice(0, 2)]] || t?.english || Object.values(t || {})[0] : t) || '';
     const icon = (h) => h && `https://shared.fastly.steamstatic.com/community_assets/images/apps/${appid}/${h}`;
     const list = [];
     for (const [statId, s] of Object.entries(schema)) {
@@ -294,5 +297,5 @@ module.exports = {
   scan,
   details,
   watchPaths: root ? [...libraries(), ...(localConfigDir ? [localConfigDir] : [])] : [],
-  _test: { parseVdf, parseBinaryVdf, ownedGames },
+  _test: { parseVdf, parseBinaryVdf, ownedGames, achievementList },
 };

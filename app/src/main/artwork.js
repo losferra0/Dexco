@@ -5,7 +5,7 @@ const { net } = require('electron');
 
 const CDN = 'https://shared.steamstatic.com/store_item_assets/';
 const RETRY_MS = 7 * 24 * 3600 * 1000;
-const norm = (s) => String(s).toLowerCase().replace(/[™®©]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+const norm = (s) => String(s).toLowerCase().replace(/[™®©]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 async function getJson(url) {
   const res = await net.fetch(url, { signal: AbortSignal.timeout(8000) });
@@ -15,7 +15,7 @@ async function getJson(url) {
 
 async function findAppId(title) {
   const r = await getJson(`https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(title)}&cc=IT&l=italian`);
-  const hit = (r.items || []).find((i) => i.type === 'app' && norm(i.name) === norm(title));
+  const hit = (r.items || []).find((i) => i.type === 'app' && norm(title) && norm(i.name) === norm(title));
   return hit ? String(hit.id) : null;
 }
 
@@ -70,4 +70,4 @@ async function fill(games, cache) {
   return games.map((g) => (cache[g.id] ? { ...g, images: { ...cache[g.id].images, ...clean(g.images) } } : g));
 }
 
-module.exports = { fill };
+module.exports = { fill, _test: { findAppId } };

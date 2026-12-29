@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { pathToFileURL } = require('url');
+const { unescape } = require('../xml');
 
 // Publisher id = Crockford base32 of the first 8 bytes of SHA-256(UTF-16LE publisher).
 function publisherId(publisher) {
@@ -29,7 +30,7 @@ function gamingRoots() {
   return roots;
 }
 
-const attr = (xml, tag, name) => (xml.match(new RegExp(`<${tag}\\b[^>]*\\s${name}="([^"]*)"`)) || [])[1];
+const attr = (xml, tag, name) => unescape((xml.match(new RegExp(`<${tag}\\b[^>]*\\s${name}="([^"]*)"`)) || [])[1]);
 
 function readGame(dir) {
   const content = path.join(dir, 'Content');
@@ -80,4 +81,4 @@ async function scan() {
   return games;
 }
 
-module.exports = { scan, watchPaths: roots, _test: { publisherId } };
+module.exports = { scan, watchPaths: roots, _test: { publisherId, readGame } };
