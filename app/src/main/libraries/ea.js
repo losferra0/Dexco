@@ -4,14 +4,10 @@
 // Copies installed through Steam/Epic are skipped: those sources already list them.
 const fs = require('fs');
 const path = require('path');
-const { execFile } = require('child_process');
+const { regQuery } = require('../reg');
 const { unescape } = require('../xml');
 
 const KEYS = ['HKLM\\SOFTWARE\\WOW6432Node\\EA Games', 'HKLM\\SOFTWARE\\EA Games'];
-
-const regQuery = (key) => new Promise((resolve) => {
-  execFile('reg', ['query', key, '/s'], { encoding: 'utf8', windowsHide: true, timeout: 3000 }, (err, out) => resolve(err ? '' : out));
-});
 
 // Parses `reg query /s` output into { keyPath: { valueName: data } }.
 function parseReg(out) {

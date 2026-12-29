@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Bugs fixed all over Dexco**:
+  - Library: when a list of games was refreshed in the background, the selection jumped to another game.
+  - Library: Ubisoft and EA games in a folder with accents or symbols like ™ in its name were missing.
+  - Game page: time played and achievements are updated as soon as you come back from the game, and Play no longer waits for the network.
+  - Launch: with a game that refuses to close, Dexco no longer starts the second one on top of it. Games you added that need administrator rights now start.
+  - Close game: for a game added from a shared folder (Desktop, Downloads…) Dexco closes only that game, not the other programs in the folder.
+  - Achievements: old ones no longer show up as just unlocked, and Steam's are in Dexco's language.
+  - In-game menu: with “swap A and B” on, it now follows it with every controller.
+  - After closing an integration's panel, the keyboard works again.
+  - Updates: if the download fails, Dexco says so.
+  - A drive unplugged while Dexco is open, or a full disk, no longer stops it.
 - **A filter in the Marketplace**: show everything, only themes or only extensions.
 
 ## 0.5.2 – 2026-12-27

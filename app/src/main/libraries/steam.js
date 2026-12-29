@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
-const { execFileSync } = require('child_process');
+const { regQuerySync } = require('../reg');
 const { locale } = require('../../renderer/i18n.js');
 
 const LANGUAGE = { it: 'italian', de: 'german', fr: 'french' };
@@ -130,7 +130,7 @@ const fileUrl = (p) => (exists(p) ? pathToFileURL(p).href : undefined);
 
 function steamPath() {
   try {
-    const out = execFileSync('reg', ['query', 'HKCU\\Software\\Valve\\Steam', '/v', 'SteamPath'], { encoding: 'utf8', windowsHide: true, timeout: 3000 });
+    const out = regQuerySync('HKCU\\Software\\Valve\\Steam /v SteamPath');
     const m = out.match(/SteamPath\s+REG_SZ\s+(.+)/);
     if (m && exists(m[1].trim())) return path.normalize(m[1].trim());
   } catch { /* not installed */ }

@@ -54,6 +54,14 @@ test('palette: a lookup that failed is made again', async () => {
   assert.ok(await palette('https://x/a.jpg'));
 });
 
+test('registry: a folder name with any letter', { skip: process.platform !== 'win32' && 'Windows only' }, async () => {
+  const { execFileSync } = require('child_process');
+  const { regQuery } = require('../src/main/reg');
+  const key = 'HKCU\\Software\\Dexco test', dir = 'C:\\Giochi\\Città™ Pokémon 原神';
+  execFileSync('reg', ['add', key, '/v', 'Dir', '/d', dir, '/f']);
+  try { assert.ok((await regQuery(`"${key}" /s`)).includes(dir)); } finally { execFileSync('reg', ['delete', key, '/f']); }
+});
+
 test('Steam: achievements in the language of Dexco', () => {
   const root = temp(), dir = path.join(root, 'appcache', 'stats');
   fs.mkdirSync(dir, { recursive: true });
