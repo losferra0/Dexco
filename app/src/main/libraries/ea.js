@@ -38,7 +38,7 @@ function readInstallerData(dir) {
 }
 
 async function scan() {
-  const regs = Object.assign({}, ...(await Promise.all(KEYS.map(regQuery))).map(parseReg));
+  const regs = Object.assign({}, ...(await Promise.all(KEYS.map((k) => regQuery(`"${k}" /s`)))).map(parseReg));
   const seen = new Set(); const games = [];
   for (const [key, vals] of Object.entries(regs)) {
     const dir = vals['Install Dir'];

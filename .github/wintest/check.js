@@ -23,5 +23,10 @@ const run = (c, a, o = {}) => new Promise((r) => execFile(c, a, { encoding: 'utf
   say('bytes', (await run('reg', ['query', 'HKCU\\Software\\DxT', '/s'], { encoding: 'buffer' })).subarray(-60).toString('hex'));
   // Export is UTF-16 whatever the code page.
   const f = path.join(d, 'x.reg'); await run('reg', ['export', 'HKCU\\Software\\DxT', f, '/y']); say('reg export', fs.readFileSync(f, 'utf16le').split(/\r?\n/).find((l) => l.startsWith('"P"')));
+  // Fake EA and Ubisoft games, read by the app's own code.
+  const g = path.join(d, 'Città™ 原神'), WOW = 'HKLM\\SOFTWARE\\WOW6432Node\\'; fs.mkdirSync(path.join(g, '__Installer'), { recursive: true });
+  fs.writeFileSync(path.join(g, '__Installer', 'installerdata.xml'), '<contentID>123</contentID><gameTitle locale="en_US">A &amp; B</gameTitle><launcher><filePath>[X]a.exe</filePath></launcher>'); fs.writeFileSync(path.join(g, 'a.exe'), '');
+  execFileSync('reg', ['add', WOW + 'EA Games\\Fake', '/v', 'Install Dir', '/d', g, '/f']); execFileSync('reg', ['add', WOW + 'Ubisoft\\Launcher\\Installs\\77', '/v', 'InstallDir', '/d', g, '/f']);
+  for (const l of ['ea', 'ubisoft']) say(l, await require(path.resolve('src/main/libraries', l)).scan().catch((e) => e.stack));
   console.log('::notice title=checks::' + out.join('%0A'));
 })();
