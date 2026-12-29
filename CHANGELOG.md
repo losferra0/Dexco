@@ -11,6 +11,8 @@
   - Achievements: old ones no longer show up as just unlocked, and Steam's are in Dexco's language.
   - In-game menu: with “swap A and B” on, it now follows it with every controller.
   - After closing an integration's panel, the keyboard works again.
+  - Clips: saving two in a row could make the second one fail.
+  - Epic achievements are in Dexco's language, and no longer stay empty for a day when Epic doesn't answer.
   - Updates: if the download fails, Dexco says so.
   - A drive unplugged while Dexco is open, or a full disk, no longer stops it.
 - **A filter in the Marketplace**: show everything, only themes or only extensions.

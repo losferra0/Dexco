@@ -4,7 +4,7 @@
   },
   "clips": {
     "editor.js": "0a6ebbb09de2fa230a0bf7650971ef5468de9f6654c0af0cf7344e2f59ac72ef",
-    "main.js": "60e7e77ef82cdaf4fad1fb5f7f9da605053a0df77c5a74cd3ae98e0c6cac5aa6",
+    "main.js": "e22dead4c5e5808db69642b5b21b895148e15a4b8532d71042fbb66663571fd8",
     "mp4.js": "e45bf1d5a805c5b59a31a2080125f546299276f1f21aa1a4c970780edce5e72e",
     "recorder.html": "c2feff87b72ef24bbe518efcbae45d54a59065518322f372a0f6d244cc6985c5",
     "recorder.js": "023c63d15aa84622e1b135ddf6cebe9f27673d81cdd226d10d77c1ad5376cb69"
@@ -15,7 +15,7 @@
     "theme.json": "f9a49457b93010148b26a15d28dce3cf228f511098b0bd0364bfc06342a6b85b"
   },
   "epic": {
-    "main.js": "d405ec2067f46d4787c912a176c9a2042040672d98b4b7eb88de026a7963ab88"
+    "main.js": "aa2ebe7157f9189c0a85c92d0085b4323344400d21a1ec998d6ae95836f02f18"
   },
   "medal": {
     "main.js": "8c7c08d5c91d8de47e8396f8120491bb41567d0b6819e77e414f05ac917669d8"
