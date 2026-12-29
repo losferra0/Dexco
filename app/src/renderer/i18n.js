@@ -185,6 +185,7 @@ const DICT = {
   'Cerca subito una nuova versione su GitHub.': ['Look for a new version on GitHub now.', 'Jetzt auf GitHub nach einer neuen Version suchen.', 'Chercher une nouvelle version sur GitHub maintenant.'],
   'Controlla': ['Check', 'Prüfen', 'Vérifier'],
   'Dexco è aggiornato.': ['Dexco is up to date.', 'Dexco ist auf dem neuesten Stand.', 'Dexco est à jour.'],
+  'Scaricamento dell’aggiornamento non riuscito.': ['Couldn’t download the update.', 'Herunterladen des Updates fehlgeschlagen.', 'Échec du téléchargement de la mise à jour.'],
   'Controllo aggiornamenti non riuscito.': ['Couldn’t check for updates.', 'Suche nach Updates fehlgeschlagen.', 'Échec de la recherche de mises à jour.'],
   'Configura': ['Set up', 'Einrichten', 'Configurer'],
   'Rimuovi': ['Remove', 'Entfernen', 'Supprimer'],

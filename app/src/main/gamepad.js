@@ -56,6 +56,7 @@ function presence(onChange, { on = 300, off = 1500 } = {}) {
 function start({ onToggle, onNav, wantNav, onPresence }) {
   const getState = load() || (() => 1); // no XInput: no pad there, Bluetooth ones still count
   const prev = [0, 0, 0, 0];
+  const empty = [0, 0, 0, 0]; // slots with no pad, next look: asking Windows for them is slow, not at every frame
   const held = {}; // action -> next repeat time
   const present = presence(onPresence);
   let bt = false, btNext = 0;
@@ -66,7 +67,8 @@ function start({ onToggle, onNav, wantNav, onPresence }) {
     let connected = false;
     for (let i = 0; i < 4; i++) {
       const s = {};
-      if (getState(i, s) !== 0) { prev[i] = 0; continue; }
+      if (now < empty[i]) continue;
+      if (getState(i, s) !== 0) { prev[i] = 0; empty[i] = now + 500; continue; }
       connected = true;
       const pressed = s.buttons & ~prev[i];
       prev[i] = s.buttons;

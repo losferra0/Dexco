@@ -106,7 +106,9 @@ async function capture(kind) {
   const r = rec, { t } = ctx, { folder, write } = ctx.media;
   if (!r?.live || asked) return false;
   tell(r, 'save', kind);
-  const data = await new Promise((resolve) => { asked = { kind, resolve }; setTimeout(() => done(null), 15000); });
+  let late;
+  const data = await new Promise((resolve) => { asked = { kind, resolve }; late = setTimeout(() => done(null), 15000); });
+  clearTimeout(late); // or it would cancel the next one
   let ok = false;
   try { if (data) { await write(folder(r.game.title), `${path.basename(folder(r.game.title))} ${stamp()}`, kind === 'shot' ? '.png' : '.mp4', data); ok = true; } } catch (e) { console.error('[clip] save', e); }
   console.log(`[clip] ${kind} ${ok ? 'saved' : 'not saved'}: ${r.game.title}`);

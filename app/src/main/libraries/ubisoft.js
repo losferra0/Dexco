@@ -2,14 +2,12 @@
 // Title = install folder name (the launcher's configurations cache is a binary blob; not parsed).
 const fs = require('fs');
 const path = require('path');
-const { execFile } = require('child_process');
+const { regQuery } = require('../reg');
 
 const KEY = 'HKLM\\SOFTWARE\\WOW6432Node\\Ubisoft\\Launcher\\Installs';
 
 async function scan() {
-  const out = await new Promise((resolve) => {
-    execFile('reg', ['query', KEY, '/s'], { encoding: 'utf8', windowsHide: true, timeout: 3000 }, (err, o) => resolve(err ? '' : o));
-  });
+  const out = await regQuery(`"${KEY}" /s`);
   const games = []; let id = null;
   for (const line of out.split(/\r?\n/)) {
     const k = line.match(/\\Installs\\(\d+)\s*$/);

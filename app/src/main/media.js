@@ -9,12 +9,12 @@ const { fileURLToPath, pathToFileURL } = require('url');
 const ROOT = path.join(os.homedir(), 'Videos', 'Medal');
 
 // Medal names folders after the game, without symbols: "Tom Clancys Rainbow Six Siege".
-const norm = (s) => String(s).normalize('NFKD').replace(/[^a-z0-9]/gi, '').toLowerCase();
+const norm = (s) => String(s).normalize('NFKD').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
 function gameFolder(kind, title) {
   const dir = path.join(ROOT, kind);
   try {
     const want = norm(title);
-    const hit = fs.readdirSync(dir).find((d) => norm(d) === want);
+    const hit = want && fs.readdirSync(dir).find((d) => norm(d) === want);
     return hit && path.join(dir, hit);
   } catch { return null; }
 }

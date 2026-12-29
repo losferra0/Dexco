@@ -26,7 +26,7 @@ function watch(onChange) {
   let timer;
   const fire = () => { clearTimeout(timer); timer = setTimeout(onChange, 3000); };
   for (const p of modules.flatMap((m) => m.watchPaths || [])) {
-    try { fs.watch(p, fire); } catch { /* path missing: launcher not installed */ }
+    try { fs.watch(p, fire).on('error', () => { /* its drive was unplugged, or the folder deleted */ }); } catch { /* path missing: launcher not installed */ }
   }
 }
 

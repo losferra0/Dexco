@@ -63,7 +63,10 @@ function detach() {
   shown = null;
   if (!s) return;
   const p = panels.get(s.id);
-  if (p?.view && s.win && !s.win.isDestroyed()) s.win.contentView.removeChildView(p.view);
+  if (!p?.view || !s.win || s.win.isDestroyed()) return;
+  const focused = p.view.webContents.isFocused();
+  s.win.contentView.removeChildView(p.view);
+  if (focused) s.win.webContents.focus(); // or the keyboard would act on nothing
 }
 
 function destroy(p) {

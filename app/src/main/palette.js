@@ -54,7 +54,7 @@ async function palette(url) {
         const px = img.resize({ width: SIDE, height: SIDE }).toBitmap();
         return { ...fromBitmap(px), bright: isBright(px) };
       } catch { return null; }
-    })());
+    })().then((p) => { if (!p) cache.delete(url); return p; })); // no network yet: asked again next time
   }
   return cache.get(url);
 }

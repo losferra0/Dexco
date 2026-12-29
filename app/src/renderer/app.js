@@ -36,7 +36,11 @@ function relTime(iso) {
   }
   return t('adesso');
 }
-function playtime(m) { return m < 60 ? t('{n} min', { n: m }) : t('{n} ore', { n: (m / 60).toLocaleString(locale(), { maximumFractionDigits: m < 600 ? 1 : 0 }) }); }
+function playtime(m) {
+  if (m < 60) return t('{n} min', { n: m });
+  const n = (m / 60).toLocaleString(locale(), { maximumFractionDigits: m < 600 ? 1 : 0 });
+  return t(n === '1' ? '{n} ora' : '{n} ore', { n });
+}
 const lastTs = (g) => Date.parse(g.stats?.lastPlayed) || 0;
 const clamp = (i, n) => Math.max(0, Math.min(n - 1, i));
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -54,8 +58,13 @@ const pool = () => libPool().filter((g) => st.showAll || g.installed);
 const byId = (id) => st.games.find((g) => g.id === id);
 function setGames(games) {
   st.games = Array.isArray(games) ? games : [];
+  const id = st.focusId;
   renderHome();
+  // Home focuses one of its own games: the page over it keeps the one it was on.
+  if (st.stack.includes('library') || st.stack.includes('detail')) st.focusId = id;
   if (st.stack.includes('library')) renderLibrary();
+  const g = st.stack.includes('detail') && byId(st.cur?.id);
+  if (g) { st.cur = g; fillInfo(g, 'detail'); playLabel(); theme(g); }
 }
 
 const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.8l2.5 5.2 5.7.7-4.2 3.9 1.1 5.6L12 16.4l-5.1 2.8 1.1-5.6-4.2-3.9 5.7-.7z" fill="currentColor"/></svg>';
@@ -204,12 +213,13 @@ function fillInfo(g, p) {
 // Palettes are fetched ahead for the games on screen, so scrolling recolors at once.
 const palettes = new Map();
 function paletteOf(g) {
-  if (!palettes.has(g.id)) {
-    const url = g.images?.cover || g.images?.hero || g.images?.icon;
-    palettes.set(g.id, (url ? L.palette(url).catch(() => null) : Promise.resolve(null))
+  const url = g.images?.cover || g.images?.hero || g.images?.icon, key = url || g.id; // the art may arrive later
+  if (!palettes.has(key)) {
+    palettes.set(key, (url ? L.palette(url).catch(() => null) : Promise.resolve(null))
+      .then((p) => { if (!p) palettes.delete(key); return p; }) // offline: asked again
       .then((p) => p || { accent: `hsl(${hue(g.title)} 60% 62%)`, bg: `hsl(${hue(g.title)} 25% 8%)` }));
   }
-  return palettes.get(g.id);
+  return palettes.get(key);
 }
 // Community themes (folders in themes\<id>): the list comes from main, the CSS is applied by communityTheme.js.
 let ctPkgs = [];
@@ -330,7 +340,7 @@ async function transition(page, under, opening) {
   const glide = toDetail && under.id === 'home' && !$('detail').classList.contains('in-ach');
   // Wait for the art and logos before the first frame (the page is laid out but not painted meanwhile).
   if (opening) page.style.visibility = 'hidden';
-  const bg = getComputedStyle($('detail-bg')).backgroundImage.match(/url\("?(.*?)"?\)/)?.[1];
+  const bg = getComputedStyle($('detail-bg')).backgroundImage.match(/url\("(.*)"\)/)?.[1]; // the address may have parentheses: Program Files (x86)
   await Promise.race([Promise.all([
     toDetail && decoded(bg),
     ...(glide ? [detT, heroT].map((t) => t.querySelector('img')?.decode().catch(() => {})) : []),
@@ -421,7 +431,7 @@ async function openDetail(g) {
   cl.i = 0; $('tab-clip').hidden = !canClip(); clipsLoad(g);
   showSection('play', true);
   const shown = openView('detail');
-  await loadAch(g);
+  loadAch(g); // may need the network: not waited for
   await shown;
   if (topView() === 'detail' && det.sec === 'play') $('detail-play').focus({ preventScroll: true });
 }
@@ -561,6 +571,7 @@ async function launch() {
     $('launch-title').textContent = cur.title;
     $('launching').hidden = false;
     await L.closeGame();
+    if (await L.runningGame()) return endLaunch(); // it refused: said by 'stuck'
   }
   st.launching = g.id;
   sfx('launch');
@@ -596,7 +607,7 @@ L.onGameState?.(({ id, state }) => {
     return;
   }
   if (state === 'stuck') { toast(t('{game} non si lascia chiudere: chiudilo dal gioco.', { game: g?.title || t('Il gioco') })); return; }
-  if ((state === 'closed' || state === 'exited') && st.cur?.id === id) clipsLoad(st.cur); // clips made while playing
+  if ((state === 'closed' || state === 'exited') && st.cur?.id === id) { clipsLoad(st.cur); loadAch(st.cur); } // clips and achievements made while playing
   if (state === 'closed') { nowPlaying(null); toast(t('{game} è stato chiuso.', { game: g?.title || t('Il gioco') }), 'close'); return; }
   if (state === 'running' && st.playing?.id === id) { nowPlaying(null); st.launching = id; } // resumed
   if (id !== st.launching) return;
@@ -1065,7 +1076,7 @@ addEventListener('keydown', (e) => {
     if (e.key === 'Escape' || e.key === 'Enter' || e.key === 'ArrowDown') { e.preventDefault(); act(KEYS[e.key]); }
     return; // everything else edits the search text
   }
-  if (topView() === 'library' && e.key.length === 1 && !e.ctrlKey && !e.altKey && e.key !== ' ') { e.preventDefault(); openSearch(e.key); return; }
+  if (topView() === 'library' && !st.ask && e.key.length === 1 && !e.ctrlKey && !e.altKey && e.key !== ' ') { e.preventDefault(); openSearch(e.key); return; }
   if (e.key === 'f' && e.ctrlKey) { e.preventDefault(); act('search'); return; }
   if (e.key === ' ') { e.preventDefault(); act('ok'); return; }
   const a = KEYS[e.key];
@@ -1312,14 +1323,15 @@ L.panelsStatus?.().then(panelsStatus, () => {});
 
 // ---------- updates ----------
 // Main checks GitHub at start; a new version is offered once the start-up animation is over.
-const upd = { manual: false };
+const upd = { manual: false, installing: false };
 L.onUpdate?.(async (type, d) => {
   if (type === 'available') {
     while (st.intro || st.ask) await new Promise((r) => setTimeout(r, 300));
     const n = d.notes || '', notes = n.length > 600 ? n.slice(0, n.lastIndexOf('\n', 600)) + '\n…' : n; // whole lines
     const text = t('Dexco {v} è pronto. Novità:', { v: d.version }) + '\n\n' + notes;
-    if (await ask(t('Aggiornamento disponibile'), text, t('Aggiorna ora e riavvia'))) L.updateInstall();
+    if (await ask(t('Aggiornamento disponibile'), text, t('Aggiorna ora e riavvia'))) { upd.installing = d.canInstall; L.updateInstall(); }
   } else if (type === 'progress') $('status').textContent = t('Scaricamento aggiornamento… {p}%', { p: d });
+  else if (type === 'error' && upd.installing) { upd.installing = false; $('status').textContent = ''; toast(t('Scaricamento dell’aggiornamento non riuscito.')); }
   else if (upd.manual) toast(type === 'none' ? t('Dexco è aggiornato.') : t('Controllo aggiornamenti non riuscito.'), type === 'none' ? 'ok' : 'error');
   if (type !== 'progress') upd.manual = false;
 });

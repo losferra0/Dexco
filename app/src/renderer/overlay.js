@@ -13,7 +13,11 @@ const focused = () => items().filter((b) => !b.hidden)[o.i];
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 const bgUrl = (u) => `url("${u.replace(/\\/g, '/').replace(/"/g, '%22')}")`;
 const clamp = (i, n) => Math.max(0, Math.min(n - 1, i));
-function hours(m) { return m < 60 ? t('{n} min', { n: m }) : t('{n} ore', { n: (m / 60).toLocaleString(locale(), { maximumFractionDigits: 1 }) }); }
+function hours(m) {
+  if (m < 60) return t('{n} min', { n: m });
+  const n = (m / 60).toLocaleString(locale(), { maximumFractionDigits: 1 });
+  return t(n === '1' ? '{n} ora' : '{n} ore', { n });
+}
 
 // Side card (achievements, clips) going away: back under the menu card, or down off screen when
 // the whole overlay closes. Every open starts from the menu alone.
@@ -326,10 +330,10 @@ const BTN = { 0: 'ok', 1: 'back', 12: 'up', 13: 'down', 14: 'left', 15: 'right' 
 const held = new Set();
 (function poll() {
   requestAnimationFrame(poll);
-  const down = new Set();
+  const down = new Set(), swap = o.info?.swapAB; // main has already swapped what it sends
   for (const p of navigator.getGamepads?.() || []) {
     if (!p || /xinput|xbox/i.test(p.id)) continue;
-    for (const [i, a] of Object.entries(BTN)) if (p.buttons[i]?.pressed) down.add(a);
+    for (const [i, a] of Object.entries(BTN)) if (p.buttons[i]?.pressed) down.add(swap && a === 'ok' ? 'back' : swap && a === 'back' ? 'ok' : a);
   }
   for (const a of down) if (!held.has(a)) { setInput('pad'); act(a); }
   held.clear(); down.forEach((a) => held.add(a));

@@ -82,7 +82,9 @@ async function graphql(query, variables, auth) {
   if (auth) headers.Authorization = `bearer ${auth}`;
   const r = await fetch(GRAPHQL, { method: 'POST', headers, body: JSON.stringify({ query, variables }) });
   if (!r.ok) throw new Error(`Epic GraphQL ${r.status}`);
-  return (await r.json()).data;
+  const { data, errors } = await r.json();
+  if (!data) throw new Error(`Epic GraphQL ${errors?.[0]?.message || 'no data'}`); // not an empty list to keep
+  return data;
 }
 
 const DEFS = `query($sandboxId: String!, $locale: String!) { Achievement { productAchievementsRecordBySandbox(sandboxId: $sandboxId, locale: $locale) {
@@ -90,16 +92,17 @@ const DEFS = `query($sandboxId: String!, $locale: String!) { Achievement { produ
 const PLAYER = `query($epicAccountId: String!, $sandboxId: String!) { PlayerAchievement { playerAchievementGameRecordsBySandbox(epicAccountId: $epicAccountId, sandboxId: $sandboxId) {
   records { playerAchievements { playerAchievement { achievementName unlocked unlockDate } } } } } }`;
 
-const defsCache = new Map(); // sandboxId -> { at, list }
+const defsCache = new Map(); // language and sandboxId -> { at, list }
 
 // The game's achievements in the launcher's format, with the account's unlocks when signed in.
 async function achievements(sandboxId) {
   if (!ctx) return [];
-  let d = defsCache.get(sandboxId);
+  const locale = ctx.getSettings().lang, key = `${locale} ${sandboxId}`;
+  let d = defsCache.get(key);
   if (!d || Date.now() - d.at > 864e5) {
-    const data = await graphql(DEFS, { sandboxId, locale: 'it' });
+    const data = await graphql(DEFS, { sandboxId, locale });
     d = { at: Date.now(), list: data?.Achievement?.productAchievementsRecordBySandbox?.achievements?.map((x) => x.achievement) || [] };
-    defsCache.set(sandboxId, d);
+    defsCache.set(key, d);
   }
   if (!d.list.length) return [];
   const mine = new Map();

@@ -138,11 +138,14 @@ function writeJson(name, data) {
   fs.writeFileSync(target + '.tmp', JSON.stringify(data, null, 2));
   fs.renameSync(target + '.tmp', target); // atomic-ish: never leave a half-written cache
 }
+// For what must go on when the file can't be written (disk full, held by an antivirus): it is written again later.
+function cacheJson(name, data) { try { writeJson(name, data); } catch (e) { console.error('[write]', name, e.message); } }
 
 let win = null;
 let settings = DEFAULT_SETTINGS;
 const notifyStyle = () => notify.style({ pos: settings.notifyPos, ms: settings.notifySeconds * 1000 });
 let games = [];
+let merged = null; // the last rebuild's games, without our own stats
 let ownStats = {}; // { [gameId]: { playtimeMinutes, lastPlayed } } tracked by this launcher
 let refreshing = null;
 
@@ -173,13 +176,14 @@ async function rebuildOnce() {
     const base = scanned, own = manual;
     filled = await artwork.fill([...(base || []), ...own.map(manualGame)], art);
     if (scanned !== base || manual !== own) filled = null; // changed meanwhile: the next rebuild fills it
-    writeJson('artwork.json', art);
+    cacheJson('artwork.json', art);
   }
   const byId = new Map();
   // Read the integration games now, as they are applied: a failed integration's games never come back.
   for (const g of [...(filled || scanned || []), ...integrations.games()]) if (!byId.has(g.id)) byId.set(g.id, g);
-  games = withOwnStats([...byId.values()].sort((a, b) => a.title.localeCompare(b.title)));
-  writeJson('games.json', games);
+  merged = [...byId.values()].sort((a, b) => a.title.localeCompare(b.title));
+  games = withOwnStats(merged);
+  cacheJson('games.json', games);
   win?.webContents.send('games:updated', games);
   return games;
 }
@@ -212,8 +216,14 @@ let pickedExe = null; // last exe chosen in the file dialog: the only one manual
 const splitArgs = (s) => (String(s || '').match(/(?:"[^"]*"|[^\s"])+/g) || []).map((a) => a.replace(/"/g, ''));
 // No tracking for Windows' own programs (cmd, powershell...): "Close game" stops everything running from installDir.
 const inWindows = (exe) => path.resolve(exe).toLowerCase().startsWith((process.env.SystemRoot || 'C:\\Windows').toLowerCase() + path.sep);
+// In a folder shared with other programs only the exe itself is the game: "Close game" must not stop the others.
+const SHARED = () => [...['desktop', 'downloads', 'documents', 'home'].map((n) => { try { return app.getPath(n); } catch { return null; } }), process.env.ProgramFiles, process.env['ProgramFiles(x86)']].filter(Boolean).map((d) => path.resolve(d).toLowerCase());
+function ownFolder(exe) {
+  const dir = path.dirname(path.resolve(exe));
+  return dir === path.parse(dir).root || SHARED().includes(dir.toLowerCase()) ? exe : dir;
+}
 const manualGame = (m) => ({
-  id: m.id, source: 'manual', title: m.title, installed: true, installDir: inWindows(m.exe) ? undefined : path.dirname(m.exe),
+  id: m.id, source: 'manual', title: m.title, installed: true, installDir: inWindows(m.exe) ? undefined : ownFolder(m.exe),
   launch: { type: 'exe', target: m.exe, args: splitArgs(m.args) },
 });
 function setManual(list) {
@@ -253,8 +263,8 @@ function recordPlay(id, minutes = 0) {
   const s = (ownStats[id] ??= { playtimeMinutes: 0 });
   s.playtimeMinutes += minutes;
   s.lastPlayed = new Date().toISOString();
-  writeJson('stats.json', ownStats);
-  games = withOwnStats(games);
+  cacheJson('stats.json', ownStats);
+  games = withOwnStats(merged || games);
   win?.webContents.send('games:updated', games);
 }
 
@@ -333,6 +343,8 @@ async function companion(token) {
       for (const a of await unlocked()) {
         if (known.has(a.name)) continue;
         known.add(a.name);
+        // Unlocked in the past: the first list could not be read, or the store has only now copied it to this PC.
+        if (Date.parse(a.unlockedAt) < token.started - 5 * 60000) continue;
         console.log(`[ach] sbloccato: ${a.name}`);
         notify.push({ ...base, kind: 'ach', label: t('Obiettivo sbloccato'), title: a.name, text: a.description, icon: a.icon });
       }
@@ -479,6 +491,13 @@ async function closeGame() {
   finish(s);
 }
 
+// It could not even start: no wait for START_TIMEOUT.
+function launchFailed(id) {
+  if (session?.game.id !== id || session.started) return;
+  endSession(session);
+  sendState(id, 'failed');
+}
+
 // Returns true when the launch is tracked (the renderer then waits for 'game:state').
 async function launch(id) {
   const game = games.find((g) => g.id === id);
@@ -489,7 +508,12 @@ async function launch(id) {
     await shell.openExternal(target);
   } else if (type === 'exe') {
     const child = spawn(target, args, { cwd: cwd || path.dirname(target), detached: true, stdio: 'ignore' });
-    child.on('error', (e) => console.error('launch failed', id, e.message));
+    child.on('error', (e) => {
+      console.error('launch failed', id, e.message);
+      // Windows refuses to spawn what asks for administrator rights: opened as from Explorer, which shows the prompt.
+      if (e.code === 'EACCES' && !args.length) return shell.openPath(target).then((err) => { if (err) launchFailed(id); });
+      launchFailed(id);
+    });
     child.unref();
   } else {
     throw new Error(`Tipo di avvio sconosciuto: ${type}`);
@@ -524,7 +548,7 @@ async function overlayInfo(g, extra) {
   const art = g.images?.cover || g.images?.hero;
   return {
     id: g.id, title: g.title, images: g.images || {}, stats: g.stats || {},
-    clips: clipper()?.info() || null,
+    clips: clipper()?.info() || null, swapAB: !!settings.swapAB,
     palette: await gameColors(art), ...extra,
   };
 }
@@ -951,6 +975,7 @@ if (!app.requestSingleInstanceLock()) {
     localApiServer?.stop();
     integrations.stopAll();
     features.stopAll();
+    if (session?.started) recordPlay(session.game.id, Math.round((Date.now() - session.started) / 60000)); // Dexco closed while playing
     session?.frozen?.(); // never leave a game paused or muted behind us
     if (session?.away && session.muted) setMuted(session.game, false);
   });
