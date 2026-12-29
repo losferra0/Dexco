@@ -19,7 +19,7 @@ contextBridge.exposeInMainWorld('launcher', {
   updateInstall: () => ipcRenderer.invoke('update:install'),
   onUpdate: (cb) => { for (const ch of ['available', 'none', 'progress', 'error']) ipcRenderer.on('update:' + ch, (_e, d) => cb(ch, d)); },
   onIntro: (cb) => ipcRenderer.on('intro:play', () => cb()),
-  onPadPresence: (cb) => { for (const ch of ['sleep', 'wake']) ipcRenderer.on('pad:' + ch, () => cb(ch)); }, // the pad went to its dock / came back
+  onPadPresence: (cb) => { for (const ch of ['sleep', 'fade', 'cover', 'wake']) ipcRenderer.on('pad:' + ch, () => cb(ch)); }, // the pad went to its dock / came back (see app.js)
   onPadBack: (cb) => ipcRenderer.on('pad:back', () => cb()), // B on the pad while a panel page has the focus
   onGameState: (cb) => {
     const listener = (_e, s) => cb(s);
@@ -41,8 +41,9 @@ contextBridge.exposeInMainWorld('launcher', {
   toLibrary: () => ipcRenderer.invoke('game:library'),
   setVolume: (pct) => ipcRenderer.invoke('game:volume', pct),
   // official features (Settings › Marketplace)
-  featuresList: () => ipcRenderer.invoke('features:list'), // [{ id, name, desc, asks, installed }]
+  featuresList: () => ipcRenderer.invoke('features:list'), // [{ id, name, desc, asks, installed, pending, page }]
   featureSet: (id, on) => ipcRenderer.invoke('features:set', id, on),
+  onFeatures: (cb) => { ipcRenderer.on('features:changed', () => cb()); }, // one that was waiting for its download is ready
   // clips: these answer only while the feature is installed
   clipsList: (id) => ipcRenderer.invoke('clips:list', id), // [{ type: 'clip' | 'shot', url, thumb, time, own }]
   clipsCapture: (kind) => ipcRenderer.invoke('clips:capture', kind), // 'clip' | 'shot'; true once saved

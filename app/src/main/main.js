@@ -1,21 +1,22 @@
-const { app, BrowserWindow, ipcMain, shell, globalShortcut, dialog, Tray, Menu, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, globalShortcut, dialog, net, Tray, Menu, nativeImage, powerMonitor } = require('electron');
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const libraries = require('./libraries');
 const { palette } = require('./palette');
 const artwork = require('./artwork');
-const { detector, killGame, setMuted, focusGame, gameWindow, followWindow, isForeground, hasWindow, getVolume, setVolume, focusWindow, showDesktop, freezeGame, hasAntiCheat } = require('./running');
+const { detector, killGame, setMuted, focusGame, gameWindow, followWindow, takeFront, isForeground, hasWindow, getVolume, setVolume, focusWindow, showDesktop, freezeGame, hasAntiCheat, pressKey, HELPER } = require('./running');
 const notify = require('./notify');
 const stream = require('./stream');
 const updater = require('./updater');
 const { t, setLang } = require('../renderer/i18n.js');
 const features = require('./features');
-const { media } = require('./media');
-const medal = require('./medal');
+const mediaFiles = require('./media');
+const extensions = require('./extensions');
 const overlay = require('./overlay');
 const { lockWindow } = require('./lockWindow');
 const gamepad = require('./gamepad');
+const display = require('./display');
 const { scanDir, readPackage, describePermissions } = require('./community/manifest');
 const communityThemes = require('./community/themes');
 const localApi = require('./community/localApi');
@@ -76,7 +77,7 @@ function communityDir(sub) {
 }
 // The official themes installed from the Marketplace, then the folders in themes\<id> (an official id wins).
 function listThemes() {
-  const own = features.list().filter((f) => f.theme && f.installed).map((f) => ({ ...readPackage('theme', path.join(__dirname, '..', 'themes', f.id)), official: true }));
+  const own = features.list().filter((f) => f.theme && f.installed).map((f) => ({ ...readPackage('theme', path.join(communityDir('extensions'), f.id)), official: true }));
   return [...own, ...scanDir('theme', communityDir('themes'), app.getVersion()).filter((p) => !own.some((o) => o.id === p.id))];
 }
 const activeTheme = () => (settings.theme === 'community' && settings.communityTheme ? listThemes().find((p) => p.id === settings.communityTheme && p.ok) || null : null);
@@ -324,8 +325,7 @@ async function watch(game, token) {
   if (alive()) finish(token);
 }
 
-// While a game runs: our own achievement pop-ups (store data polled: Steam every 15 s, Epic every minute)
-// and play-time reminders for this session (first after 2 hours, then every hour).
+// While a game runs: our own achievement pop-ups (store data polled: Steam every 15 s, Epic every minute).
 async function companion(token) {
   const g = token.game;
   const art = g.images?.hero || g.images?.cover;
@@ -334,18 +334,10 @@ async function companion(token) {
   const known = new Set((await unlocked()).map((a) => a.name));
   console.log(`[ach] ${g.title}: ${known.size} obiettivi già sbloccati, controllo ogni ${(g.source === 'epic' ? 60000 : 15000) / 1000} s`);
   const every = g.source === 'epic' ? 60000 : 15000;
-  let nextRemind = settings.remindFirst, lastCheck = Date.now();
+  let lastCheck = Date.now();
   while (session === token) {
     await wait(5000);
     if (session !== token) return;
-    const mins = (Date.now() - token.started) / 60000;
-    if (mins >= nextRemind) {
-      const m = Math.round(nextRemind), h = Math.floor(m / 60), r = m % 60;
-      const hs = t(h === 1 ? '{n} ora' : '{n} ore', { n: h });
-      const time = h ? (r ? t('{h} e {m} min', { h: hs, m: r }) : hs) : t('{n} min', { n: m });
-      if (features.has('breaks')) notify.push({ ...base, kind: 'remind', label: t('Promemoria'), title: t('Stai giocando da {time}', { time }), text: t('Che ne dici di una pausa? Sgranchisciti e riposa gli occhi.') });
-      nextRemind += settings.remindEvery;
-    }
     if (settings.notifyAch && Date.now() - lastCheck >= every) {
       lastCheck = Date.now();
       for (const a of await unlocked()) {
@@ -370,7 +362,13 @@ function finish(token) {
   sendState(token.game.id, token.away ? 'closed' : 'exited');
   if (!token.away) front();
 }
-function front() { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.moveTop(); win.focus(); } }
+// Windows often refuses win.focus() when another program is in front (the pad gives us no input event): the helper insists.
+function front() {
+  if (!win) return;
+  if (win.isMinimized()) win.restore();
+  win.show(); win.moveTop(); win.focus();
+  focusWindow(win).catch(() => {});
+}
 
 // The running game, checked live (a game closed from outside ends its session here). null when none.
 async function runningGame() {
@@ -381,24 +379,43 @@ async function runningGame() {
   return null;
 }
 
-// Overlay "Libreria": the game keeps running, muted, while the launcher is in front.
+// Overlay "Libreria": the game waits, muted, while the launcher is in front.
 function toLibrary() {
   const s = session;
   if (!s?.started) return;
   if (!s.away) { s.away = true; s.muted = !!settings.muteAway; if (s.muted) setMuted(s.game, true); }
   sendState(s.game.id, 'away');
-  // Over the game, which may be topmost itself: briefly on top so Windows lets us take the front.
-  if (win) { win.setAlwaysOnTop(true, 'screen-saver'); front(); setTimeout(() => { if (session?.away) win?.setAlwaysOnTop(false); }, 1500); }
+  s.settling = true; // the game may take the front back meanwhile: that is not the player going back to it
+  // Over the game, which may be topmost itself: on top until the front is ours.
+  if (win) { win.setAlwaysOnTop(true, 'screen-saver'); front(); }
   overlay.hide(); // after the launcher took the front: hiding first hands it back to the game
   syncPause(s);
+  settle(s).catch((e) => console.error('library focus failed', e));
+}
+async function settle(s) {
+  const active = () => session === s && !!s.away && !!win;
+  const ok = await takeFront({ focus: () => focusWindow(win), stolen: () => isForeground(s.game), active, pause: () => wait(250) });
+  s.settling = false;
+  if (session === s) win?.setAlwaysOnTop(false);
+  if (!active()) return;
+  console.log(`[game] in libreria${ok ? '' : ', ma il primo piano non è di Dexco'}`);
+  if (!ok) await backInGame(s); // never a paused, muted game in front
+}
+// The game is in front again without "Riprendi" (Alt+Tab, or it took the front itself): count it as resuming.
+async function backInGame(s) {
+  if (!s?.away || s.settling || !(await isForeground(s.game)) || session !== s || !s.away) return;
+  s.away = false;
+  syncPause(s);
+  if (s.muted) setMuted(s.game, false);
+  sendState(s.game.id, 'running');
 }
 
-// While the launcher or the overlay is in front, the game's processes are suspended (like a console's home
-// menu): the story does not go on, and the controller doesn't move the game too (games read it even without
-// the focus). Not for games with an anti-cheat, which could kick the player for it.
+// While the launcher is in front, the game's processes are suspended (like a console's home menu): the story
+// does not go on, and the controller doesn't move the game too (games read it even without the focus).
+// The overlay leaves the game running. Not for games with an anti-cheat, which could kick the player for it.
 // Brings the game to the state it should be in now. One call at a time: suspending twice needs two resumes.
 function syncPause(s) {
-  const want = () => session === s && !s.closing && !!settings.freezeAway && (s.away || overlay.isOpen());
+  const want = () => session === s && !s.closing && !!settings.freezeAway && s.away;
   s.pausing = (s.pausing || Promise.resolve()).then(async () => {
     if (SMOKE || want() === !!s.frozen) return;
     if (!s.frozen) {
@@ -420,16 +437,14 @@ function syncPause(s) {
 // The official features follow the game being played: running, paused (or left for the library), gone.
 function tellFeatures() {
   const s = session;
-  features.session(s?.started && !SMOKE ? { game: s.game, paused: !!s.frozen || !!s.away } : null);
+  features.session(s?.started && !SMOKE ? { game: s.game, started: s.started, paused: !!s.frozen || !!s.away } : null);
 }
 
-// Overlay closed over a running game: back in front (Windows may pick the launcher instead) and resumed.
+// Overlay closed over a running game: back in front (Windows may pick the launcher instead).
 async function overlayGone() {
   const s = session;
   if (SMOKE || !s?.started || s.away) return;
-  const front = await focusGame(s.game);
-  await syncPause(s);
-  if (!front && session === s && !s.away && !overlay.isOpen()) focusGame(s.game);
+  if (!(await focusGame(s.game)) && session === s && !s.away && !overlay.isOpen()) focusGame(s.game);
 }
 
 // Back to the game: unmuted, black launcher behind it, game window in front.
@@ -521,34 +536,12 @@ async function toggleOverlay() {
   const g = session?.started && !session.away && games.find((x) => x.id === session.game.id);
   if (!g) {
     console.log(`[overlay] ${session?.away ? 'in libreria' : `nessun gioco in corso${session ? ' (ancora in avvio)' : ''}`}: mostro il launcher`);
-    if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
-    return;
+    return front();
   }
   console.log(`[overlay] apro su ${g.title}`);
-  const s = session;
-  await overlay.show(await overlayInfo(g, { startedAt: s.started, canClose: !!g.installDir, away: !!s.away, volume: await getVolume(g) }));
-  syncPause(s); // after the overlay took the front
+  await overlay.show(await overlayInfo(g, { startedAt: session.started, canClose: !!g.installDir, away: false, volume: await getVolume(g) }));
 }
 
-// Pad put on its dock (it disconnects): Dexco leaves the screen to the Windows desktop. Picked up again: Dexco
-// comes back with its own animation. A game being played is left alone both ways: the battery may have died, or
-// the player moved to the mouse.
-let deskTimer = null;
-function padPresence(connected) {
-  if (!features.has('paddesk') || !win || (session && !session.away)) return;
-  console.log(`[pad] ${connected ? 'collegato: mostro il launcher' : 'scollegato: passo al desktop'}`);
-  clearTimeout(deskTimer);
-  if (connected) {
-    front();
-    focusWindow(win).catch(() => {}); // Windows often refuses win.focus() when another program is in front
-    win.webContents.send('pad:wake');
-  } else {
-    overlay.hide(); // the preview from Settings
-    if (win.isMinimized()) return;
-    win.webContents.send('pad:sleep');
-    deskTimer = setTimeout(() => { if (session?.away) showDesktop(); else win?.minimize(); }, 350); // after the page's animation
-  }
-}
 // What saves clips from the overlay: Dexco's own when installed, otherwise Medal.
 const clipper = () => features.get('clips') || features.get('medal');
 async function overlayInfo(g, extra) {
@@ -610,16 +603,7 @@ function createWindow() {
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
   win.once('ready-to-show', () => { win.show(); win.focus(); });
   win.on('closed', () => { win = null; app.quit(); }); // hidden windows (overlay, notifications, integrations) must not keep the app alive, and a game paused
-  // Alt+Tab from the launcher back into a game left running: count it as resuming.
-  win.on('blur', () => setTimeout(async () => {
-    const s = session;
-    if (s?.away && !BrowserWindow.getFocusedWindow() && (await isForeground(s.game)) && session === s && s.away) {
-      s.away = false;
-      syncPause(s);
-      if (s.muted) setMuted(s.game, false);
-      sendState(s.game.id, 'running');
-    }
-  }, 600));
+  win.on('blur', () => setTimeout(() => backInGame(session), 600));
 }
 
 // Icon in the notification area (behind the taskbar's arrow): a click does what the Xbox button does.
@@ -659,10 +643,10 @@ function setupIpc() {
   ipcMain.handle('game:volume', (_e, pct) => session?.started && setVolume(session.game, Math.max(0, Math.min(100, Number(pct) || 0))));
   ipcMain.handle('app:info', () => ({ version: app.getVersion(), electron: process.versions.electron, themes: THEMES, dataDir: app.getPath('userData') }));
   ipcMain.handle('app:openData', () => shell.openPath(app.getPath('userData')));
-  ipcMain.handle('clips:list', (_e, id) => { const g = games.find((x) => x.id === id); return g && clipper() ? media(g.title, features.has('clips')) : []; });
+  ipcMain.handle('clips:list', (_e, id) => { const g = games.find((x) => x.id === id); return g && clipper() ? mediaFiles.media(g.title, features.has('clips')) : []; });
   ipcMain.handle('clips:capture', (_e, kind) => clipper()?.capture(kind === 'shot' ? 'shot' : 'clip') ?? false);
   ipcMain.handle('features:list', () => features.list());
-  ipcMain.handle('features:set', (_e, id, on) => { features.set(String(id), on === true); return features.list(); });
+  ipcMain.handle('features:set', async (_e, id, on) => { await features.set(String(id), on === true); return features.list(); });
   ipcMain.handle('preview:overlay', (_e, id) => previewOverlay(String(id || '')));
   ipcMain.handle('preview:notify', (_e, id, delay) => previewNotify(String(id || ''), Math.min(60000, Number(delay) || 0)));
   ipcMain.handle('win:minimize', () => win?.minimize());
@@ -914,7 +898,7 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   app.whenReady().then(() => {
-    const had = { settings: readJson('settings.json', null), games: readJson('games.json', null), epic: !!readJson('epic.json', null), medal: medal.present() };
+    const had = { settings: readJson('settings.json', null), games: readJson('games.json', null), epic: !!readJson('epic.json', null), medal: fs.existsSync(path.join(process.env.LOCALAPPDATA || '', 'Medal', 'Medal.exe')) };
     settings = { ...DEFAULT_SETTINGS, ...had.settings };
     if (!settings.features) { settings.features = features.inherited(had) || {}; writeJson('settings.json', settings); }
     setLang(settings.lang);
@@ -926,7 +910,15 @@ if (!app.requestSingleInstanceLock()) {
     features.init({
       getSettings: () => settings,
       saveSettings: (patch) => { settings = { ...settings, ...patch }; writeJson('settings.json', settings); },
-      hideOverlay: () => overlay.hide(), window: () => win,
+      hideOverlay: () => overlay.hide(), window: () => win, front, playing: () => session,
+      t, preload: path.join(__dirname, '..', 'preload.js'), lockWindow, media: mediaFiles, gameWindow, HELPER, pressKey, focusWindow, showDesktop, display,
+      files: extensions.store({
+        root: communityDir('extensions'),
+        // Run from the source: the files next to it, no download.
+        read: app.isPackaged ? extensions.online(net.fetch, app.getVersion()) : (id, name) => fs.promises.readFile(path.join(__dirname, '..', '..', 'extensions', id, name)),
+      }),
+      forget: (name) => fs.rmSync(file(name), { force: true }),
+      changed: () => { themeChanged(); win?.webContents.send('features:changed'); },
       notify: async (g, n) => { const art = g.images?.hero || g.images?.cover; notify.push({ ...n, art, palette: await gameColors(art) }); },
     });
     overlay.onHidden(() => overlayGone().catch((e) => console.error('overlay close', e)));
@@ -954,13 +946,15 @@ if (!app.requestSingleInstanceLock()) {
     if (!globalShortcut.register(OVERLAY_KEY, toggleOverlay)) console.error('shortcut taken', OVERLAY_KEY);
     // Pad input to the overlay while it is open; on the launcher's panel page (the web page has
     // the focus, so the launcher doesn't see the pad) B goes back.
-    gamepad.start({
+    const pad = gamepad.start({
       onToggle: toggleOverlay,
       onNav: (a) => {
         if (settings.swapAB && (a === 'ok' || a === 'back')) a = a === 'ok' ? 'back' : 'ok'; if (overlay.isOpen()) overlay.send(a); else if (a === 'back') win?.webContents.send('pad:back'); },
-      onPresence: padPresence,
+      onPresence: features.presence,
       wantNav: () => overlay.isOpen() || (!!win && panels.isShownIn(win)),
     });
+    display.watch(win, powerMonitor);
+    powerMonitor.on('suspend', pad.slept);
     const startUpdater = () => updater.init((ch, data) => win?.webContents.send(ch, data));
     if (win.webContents.isLoading()) win.webContents.once('did-finish-load', startUpdater); else startUpdater();
     // Moonlight connected (Sunshine's log): replay the start-up animation once the picture is on the

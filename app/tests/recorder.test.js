@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { cut } = require('../src/renderer/recorder.js');
+const { cut } = require('../extensions/clips/recorder.js');
 
 // 60 fps with a key frame every half second, sound from `from` on, for `ms`.
 const video = (ms) => Array.from({ length: Math.floor(ms * 60 / 1000) }, (_, i) => ({ ts: i * 1000 / 60, key: i % 30 === 0, data: i }));

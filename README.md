@@ -32,15 +32,17 @@ press the Xbox button, and get an in-game menu, as you would on a real console.
 ### In-game overlay
 Press the **Xbox button** (or Alt+Shift+G) while playing:
 - Resume, change the game's volume, browse achievements, save a clip or a screenshot (with Clip or Medal installed), go back to the library, or close the game.
-- **The game is paused while the overlay is open**, so your controller moves only the menu. Going back to the library keeps it paused (the story doesn't move on) and mutes it, as on a console. Games with anti-cheat are never paused.
+- **The game keeps running while the overlay is open.** Going back to the library pauses it (the story doesn't move on, and your controller moves only Dexco) and mutes it, as on a console. Games with anti-cheat are never paused.
 - **Close game** asks the game to quit first, so it can save, and forces it only if it doesn't respond.
 
 ![Overlay](screenshots/overlay.png)
 
 ### Marketplace: features you choose
 Settings › Marketplace lists optional features made by Dexco, marked **Verified**. They are off until you install
-them, Dexco tells you what each one does with your PC first, and you can remove them at any time. Only features that
-ship with Dexco can carry the badge: community themes and integrations can't. **Show** at the top narrows the list to
+them, Dexco tells you what each one does with your PC first, and you can remove them at any time. They aren't in the
+installer: Dexco downloads one from this repository (`app/extensions`) when you install it, checks that it is exactly
+the one made for your version, and deletes it when you remove it. Clips you saved stay. Only features made by Dexco can
+carry the badge: community themes and integrations can't. **Show** at the top narrows the list to
 themes or extensions.
 
 **Dexco 3D**, a theme
@@ -56,7 +58,7 @@ themes or extensions.
 
 **Break reminder** tells you how long you've been playing, over the game.
 
-**Desktop without the controller**: put the controller on its dock (or turn it off) and Dexco makes way for the Windows desktop; pick it up and Dexco comes back, ready to play.
+**Desktop without the controller**: turn the controller off (or put it on its dock) and Dexco makes way for the Windows desktop; turn it on again and Dexco comes back, ready to play. Works with Xbox controllers and with any Bluetooth one.
 
 **Epic achievements** shows the achievements of your Epic games and, if you sign in, the ones you have unlocked.
 
@@ -117,7 +119,7 @@ Dexco doesn't collect data about you and has no analytics. It reads your game li
 It connects to these services, and sends them only what each one needs:
 
 - **Steam** (store.steampowered.com, api.steampowered.com, Steam's image servers): game names and IDs, to find covers, logos and artwork.
-- **GitHub** (github.com): checks for a new version of Dexco when it starts.
+- **GitHub** (github.com, raw.githubusercontent.com): checks for a new version of Dexco when it starts, and downloads what you install from the Marketplace.
 - **Epic Games**: only with Epic achievements installed from the Marketplace, to get your Epic games' achievements.
   If you also sign in (Settings › Accounts), you do it on Epic's own page, and the token is stored encrypted on your PC
   (Windows DPAPI). Sign out in the same place; removing the feature signs you out too.

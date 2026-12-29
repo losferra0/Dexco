@@ -332,7 +332,8 @@ kbd.g-x::before { content: var(--gx); }
 .choice { display: flex; align-items: center; gap: .3rem; flex: 0 0 auto; white-space: nowrap; }
 .choice b { min-width: 7.5rem; text-align: center; font-weight: 550; color: var(--accent); }
 .choice .arr { display: grid; place-items: center; width: 1.8rem; height: 1.8rem; border-radius: 50%; color: var(--dim); font-size: 1.2rem; transition: background .15s, color .15s; }
-.choice .arr:hover, .srow.focus .choice .arr { color: var(--fg); background: rgba(255,255,255,.08); }
+.choice .arr:hover, .srow.edit .choice .arr { color: var(--fg); background: rgba(255,255,255,.08); }
+.srow.edit .choice, .srow.edit .swatches { border-radius: 99px; outline: 2px solid var(--fg); outline-offset: .35rem; } /* left/right change it */
 .swatches { display: flex; gap: .5rem; flex-wrap: wrap; justify-content: flex-end; }
 .sw { width: 1.9rem; height: 1.9rem; border-radius: 50%; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(255,255,255,.15); outline: 2px solid transparent; outline-offset: 2px; transition: transform .2s var(--ease), outline-color .15s; }
 .sw:hover { transform: scale(1.1); }
@@ -391,7 +392,7 @@ body.saving #home, body.saving .page, body.saving #winctl { opacity: 0; translat
   box-shadow: 0 1.5rem 4rem rgba(0,0,0,.5), inset 0 0 0 1px rgba(255,255,255,.06); }
 #pn-wait { color: var(--dim); }
 
-/* Pad docked / picked up: two shutters close on a line of light, and open from it */
+/* Pad picked up with the screen off: two shutters open from a line of light */
 #wake { position: fixed; inset: 0; z-index: 99; overflow: hidden; }
 #wake[hidden] { display: none; }
 #wake i { position: absolute; left: 0; right: 0; height: 50.5%; background: #0c0908; }

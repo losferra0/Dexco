@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { mux, demux } = require('../src/renderer/mp4.js');
+const { mux, demux } = require('../extensions/clips/mp4.js');
 
 const bytes = (n, v) => new Uint8Array(n).fill(v);
 const tracks = () => [

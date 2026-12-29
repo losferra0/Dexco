@@ -1,5 +1,5 @@
 // Epic Games Launcher: install manifests (*.item JSON) + catalog cache (base64 JSON) for https box art.
-// Playtime is not stored locally; achievements come from Epic's servers (see ../epicAccount.js).
+// Playtime is not stored locally; achievements come from Epic's servers (feature 'epic', see ../features.js).
 const fs = require('fs');
 const path = require('path');
 
@@ -55,7 +55,7 @@ async function details(appName) {
   for (const f of fs.readdirSync(MANIFESTS).filter((x) => x.endsWith('.item'))) {
     let m;
     try { m = JSON.parse(fs.readFileSync(path.join(MANIFESTS, f), 'utf8')); } catch { continue; }
-    if (m.AppName === appName) return { achievements: await require('../epicAccount').achievements(m.CatalogNamespace) };
+    if (m.AppName === appName) return { achievements: await require('../features').get('epic')?.achievements(m.CatalogNamespace) || [] };
   }
   return {};
 }

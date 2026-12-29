@@ -680,7 +680,7 @@ const REFRESH_STEPS = [5, 10, 15, 30, 60];
 const MEDAL_KEYS = ['', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12', 'Alt+F8', 'Alt+F9', 'Alt+F10', 'Ctrl+F8', 'Ctrl+F9'];
 const CLIP_KEYS = ['', 'F6', 'F7', 'F8', 'F9', 'F10', 'Alt+F8', 'Alt+F9', 'Alt+F10', 'Ctrl+F8', 'Ctrl+F9'];
 const mins = (m) => (m < 60 ? t('{n} min', { n: m }) : m % 60 ? t('{h} h {m} min', { h: Math.floor(m / 60), m: m % 60 }) : t(m === 60 ? '{n} ora' : '{n} ore', { n: m / 60 }));
-const sset = { cat: 0, row: 0, pane: 'rows', market: 'all' }; // market: the Marketplace filter, all | themes | ext
+const sset = { cat: 0, row: 0, pane: 'rows', edit: false, market: 'all' }; // edit: left/right change the row's value (ok on a choice); market: the Marketplace filter, all | themes | ext
 
 function settingCats() {
   const s = st.settings;
@@ -723,7 +723,7 @@ function settingCats() {
     { id: 'ingame', label: t('In gioco'), rows: () => [
       { type: 'info', label: t('Menu in gioco'), desc: t('Apre l’overlay sopra al gioco.'), value: t('Alt+Maiusc+G · tasto Xbox') },
       { type: 'action', label: t('Anteprima menu in gioco'), desc: t('Apre l’overlay con il gioco selezionato, senza avviarlo.'), btn: t('Prova'), run: () => L.previewOverlay(byId(st.focusId)?.id || st.home[0]?.id) },
-      toggle(t('Metti in pausa il gioco nel menu e in libreria'), t('Con l’overlay aperto o in libreria il gioco si ferma fino a quando riprendi, così non riceve nemmeno i comandi del controller. Non vale per i giochi con anti-cheat.'), 'freezeAway'),
+      toggle(t('Metti in pausa il gioco in libreria'), t('In libreria il gioco si ferma fino a quando riprendi, così non riceve nemmeno i comandi del controller. Non vale per i giochi con anti-cheat.'), 'freezeAway'),
       toggle(t('Silenzia il gioco in libreria'), t('Quando torni alla libreria dall’overlay, l’audio del gioco si ferma fino a quando riprendi.'), 'muteAway'),
     ] },
     ...(canClip() ? [{ id: 'clips', label: t('Clip'), rows: () => [
@@ -893,13 +893,14 @@ function drawSettings() {
     b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(i === sset.cat)); b.tabIndex = -1;
     b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${SICON[c.id]}</svg>`;
     b.append(el('span', null, c.label));
-    b.onclick = () => { if (i !== sset.cat) sfx('tab'); sset.cat = i; sset.row = 0; sset.pane = 'rows'; drawSettings(); };
+    b.onclick = () => { if (i !== sset.cat) sfx('tab'); sset.cat = i; sset.row = 0; sset.pane = 'rows'; sset.edit = false; drawSettings(); };
     return b;
   }));
   $('set-title').querySelector('span').textContent = cat.label;
   const rows = cat.rows();
   sset.row = clamp(sset.row, rows.length);
   st.rows = rows;
+  if (!editable(rows[sset.row])) sset.edit = false; // the list changed under it
   $('set-rows').replaceChildren(...rows.map((r, i) => {
     const b = el('div', 'srow' + (r.type === 'info' ? ' static' : ''));
     b.tabIndex = -1;
@@ -911,8 +912,8 @@ function drawSettings() {
     if (r.desc) t.append(el('small', null, r.desc));
     if (r.where) t.append(el('small', 'where', r.where));
     b.append(t, control(r));
-    b.onclick = (e) => { sset.row = i; sset.pane = 'rows'; const d = e.target.closest('[data-d]')?.dataset.d; const sw = e.target.closest('[data-v]')?.dataset.v; if (sw != null && r.type === 'color') { sfx('step'); r.set(sw); } else rowAct(r, d ? Number(d) : undefined); };
-    b.onmouseenter = () => { if (body.dataset.input === 'mouse') { sset.row = i; sset.pane = 'rows'; markSettings(); } };
+    b.onclick = (e) => { sset.row = i; sset.pane = 'rows'; sset.edit = false; const d = e.target.closest('[data-d]')?.dataset.d; const sw = e.target.closest('[data-v]')?.dataset.v; if (sw != null && r.type === 'color') { sfx('step'); r.set(sw); } else rowAct(r, d ? Number(d) : undefined); };
+    b.onmouseenter = () => { if (body.dataset.input === 'mouse') { if (i !== sset.row) sset.edit = false; sset.row = i; sset.pane = 'rows'; markSettings(); } };
     return b;
   }));
   markSettings();
@@ -934,20 +935,22 @@ function control(r) {
   if (r.type === 'action') return el('span', 'sbtn' + (r.danger ? ' danger' : r.tone ? ' ' + r.tone : ''), r.btn);
   return el('span', 'sval', r.value || '');
 }
-// ok (dir undefined) or left/right (dir -1/1) on a row.
+const editable = (r) => r?.type === 'choice' || r?.type === 'color';
+// A click or ok (dir undefined), or a step (dir -1/1) on a choice.
 function rowAct(r, dir) {
   if (!r) return;
-  if (r.type === 'toggle') { const on = dir == null ? !r.on : dir > 0; sfx(on ? 'on' : 'off'); r.set(on); }
-  else if (r.type === 'choice' || r.type === 'color') {
+  if (r.type === 'toggle') { sfx(r.on ? 'off' : 'on'); r.set(!r.on); }
+  else if (editable(r)) {
     const keys = r.type === 'color' ? r.options.map(([k]) => k) : r.options.map(([v]) => v);
     const i = keys.indexOf(r.value);
     sfx('step');
     r.set(keys[(Math.max(0, i) + (dir ?? 1) + keys.length) % keys.length]);
-  } else if (r.type === 'action' && dir == null) { sfx('ok'); r.run(); }
+  } else if (r.type === 'action') { sfx('ok'); r.run(); }
 }
 function markSettings() {
   const rows = $('set-rows').children, cats = $('set-cats').children;
   [...rows].forEach((x, k) => x.classList.toggle('focus', sset.pane === 'rows' && k === sset.row));
+  [...rows].forEach((x, k) => x.classList.toggle('edit', sset.edit && k === sset.row));
   [...cats].forEach((x, k) => x.classList.toggle('focus', sset.pane === 'cats' && k === sset.cat));
   const f = sset.pane === 'rows' ? rows[sset.row] : cats[sset.cat];
   f?.focus({ preventScroll: true });
@@ -955,24 +958,26 @@ function markSettings() {
 }
 function settingsAct(a) {
   const n = st.rows.length, cats = $('set-cats').children.length;
+  if (sset.edit && (a === 'ok' || a === 'back')) { sset.edit = false; sfx(a); markSettings(); return; }
   if (a === 'back' || a === 'settings') return closeSettings();
-  if (a === 'prevTab' || a === 'nextTab') { sfx('tab'); sset.cat = (sset.cat + (a === 'prevTab' ? -1 : 1) + cats) % cats; sset.row = 0; drawSettings(); return; }
+  if (a === 'prevTab' || a === 'nextTab') { sfx('tab'); sset.cat = (sset.cat + (a === 'prevTab' ? -1 : 1) + cats) % cats; sset.row = 0; sset.edit = false; drawSettings(); return; }
   if (sset.pane === 'cats') {
     if (a === 'up' || a === 'down') { const c = clamp(sset.cat + (a === 'up' ? -1 : 1), cats); if (c !== sset.cat) { sfx('move'); sset.cat = c; sset.row = 0; drawSettings(); } }
     else if (a === 'right' || a === 'ok') { sset.pane = 'rows'; sfx('move'); markSettings(); }
     return;
   }
   const r = st.rows[sset.row];
+  if (sset.edit) { if (a === 'left' || a === 'right') rowAct(r, a === 'left' ? -1 : 1); return; }
   if (a === 'up' || a === 'down') { const i = clamp(sset.row + (a === 'up' ? -1 : 1), n); if (i !== sset.row) { sfx('move'); sset.row = i; markSettings(); } }
-  else if (a === 'left' && (!r || r.type === 'action' || r.type === 'info')) { sset.pane = 'cats'; sfx('move'); markSettings(); }
-  else if (a === 'left' || a === 'right') rowAct(r, a === 'left' ? -1 : 1);
+  else if (a === 'left') { sset.pane = 'cats'; sfx('move'); markSettings(); }
+  else if (a === 'ok' && editable(r)) { sset.edit = true; sfx('ok'); markSettings(); }
   else if (a === 'ok') rowAct(r);
 }
 async function openSettings() {
   if (topView() === 'settings' || st.busy) return;
   if (st.searching) closeSearch(false);
   sfx('open');
-  st.stack.push('settings'); sset.row = 0; sset.pane = 'rows'; $('settings').hidden = false;
+  st.stack.push('settings'); sset.row = 0; sset.pane = 'rows'; sset.edit = false; $('settings').hidden = false;
   drawSettings();
   try { st.settings = await L.getSettings(); st.epic = hasFeature('epic') ? await L.epicStatus() : null; drawSettings(); } catch { /* keep defaults shown */ }
   loadCommunity();
@@ -1108,6 +1113,8 @@ const REPEAT = new Set(['up', 'down', 'left', 'right']);
 const DELAY = 350, RATE = 90;
 const STICK = { high: 0.3, mid: 0.5, low: 0.7 }; // dead zone per sensitivity
 const held = {}; // action -> next fire time (0 = fired once, no repeat)
+let ours = false; // the window had the focus at the last poll
+window.addEventListener('blur', () => { ours = false; }); // no poll runs while the game covers the window
 // Controller family, for the button glyphs shown in the UI (B / ○ / A for "back", LB / L1 / L for tabs).
 const padType = (id) => (/054c|dualsense|dualshock|playstation/i.test(id) ? 'ps' : /057e|nintendo|pro controller|joy-con/i.test(id) ? 'ns' : 'xbox');
 function poll(t) {
@@ -1116,7 +1123,8 @@ function poll(t) {
   if (!pads.length) return;
   const down = new Set();
   // Ignore input while another window (e.g. the game) has focus.
-  if (document.hasFocus()) for (const p of pads) {
+  const here = document.hasFocus();
+  if (here) for (const p of pads) {
     body.dataset.pad = padType(p.id);
     const swap = st.settings.swapAB, DEAD = STICK[st.settings.stick] || 0.5;
     for (const [i, a] of Object.entries(BTN)) if (p.buttons[i]?.pressed) down.add(swap && a === 'ok' ? 'back' : swap && a === 'back' ? 'ok' : a);
@@ -1126,9 +1134,12 @@ function poll(t) {
   }
   for (const a of Object.keys(held)) if (!down.has(a)) delete held[a];
   for (const a of down) {
-    if (!(a in held)) { held[a] = REPEAT.has(a) ? t + DELAY : 0; setInput('pad'); act(a); }
+    // Pressed before the focus came here ("Libreria" in the in-game menu): not for this page, where it would press Riprendi.
+    if (!(a in held) && !ours) held[a] = 0;
+    else if (!(a in held)) { held[a] = REPEAT.has(a) ? t + DELAY : 0; setInput('pad'); act(a); }
     else if (held[a] && t >= held[a]) { held[a] = t + RATE; act(a); }
   }
+  ours = here;
 }
 requestAnimationFrame(poll);
 
@@ -1185,32 +1196,31 @@ settingsRead.then(() => L.introMode?.()).then((m) => { if (m === 'wait') setTime
 L.onIntro?.(() => intro());
 
 // ---------- pad docked / picked up ----------
-// 'sleep': the screen closes on a line, then main minimizes the window. The way back plays however the window
-// returns (pad, taskbar, Xbox button), so the closed shutters never stay on screen.
-let asleep = false, waking = false;
-function shutters(open) {
-  const box = $('wake'), go = (s, kf, o) => box.querySelector(s).animate(kf, { fill: 'both', easing: 'cubic-bezier(.7,0,.2,1)', ...o });
-  box.hidden = false;
-  box.getAnimations({ subtree: true }).forEach((a) => a.cancel());
-  const o = open ? { duration: 520, delay: 380 } : { duration: 260 };
-  const move = (y) => (open ? [{ transform: 'none' }, { transform: `translateY(${y})` }] : [{ transform: `translateY(${y})` }, { transform: 'none' }]);
-  if (open) go('b', [{ opacity: 0, transform: 'scaleX(0)' }, { opacity: 1, transform: 'scaleX(.6)', offset: .35 }, { opacity: 1, transform: 'scaleX(.95)', offset: .7 }, { opacity: 0, transform: 'scaleX(1)' }], { duration: 760, easing: 'cubic-bezier(.2,.8,.2,1)' });
-  go('.w-top', move('-101%'), o);
-  return go('.w-bot', move('101%'), o).finished.catch(() => {});
+// On the desktop main fades the whole window ('sleep', 'fade'). With the screen off or the PC asleep, 'cover' hides
+// the page behind a line of light, which stays lit however long the monitor takes, then 'wake' opens it.
+const wakeGo = (s, kf, o) => $('wake').querySelector(s).animate(kf, { fill: 'both', easing: 'cubic-bezier(.7,0,.2,1)', duration: 520, delay: 140, ...o });
+function padCover() {
+  if (reduced || st.intro) return;
+  $('wake').getAnimations({ subtree: true }).forEach((a) => a.cancel());
+  $('wake').hidden = false;
+  wakeGo('b', [{ opacity: 0, transform: 'scaleX(0)' }, { opacity: 1, transform: 'scaleX(.6)' }], { duration: 400, delay: 0, easing: 'cubic-bezier(.2,.8,.2,1)' });
 }
-function padSleep() { if (reduced || st.intro) return; asleep = true; shutters(false); }
 async function padWake() {
-  if (waking || st.intro) return;
-  asleep = false;
   sfx('wake');
-  if (reduced) { $('wake').hidden = true; return; }
-  waking = true;
-  await shutters(true);
-  waking = false;
-  if (!asleep) $('wake').hidden = true;
+  if (reduced || st.intro) { $('wake').hidden = true; return; }
+  if ($('wake').hidden) padCover();
+  wakeGo('b', [{ opacity: 1, transform: 'scaleX(.6)' }, { opacity: 1, transform: 'scaleX(.95)', offset: .5 }, { opacity: 0, transform: 'scaleX(1)' }], { duration: 480, delay: 0, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  wakeGo('.w-top', [{ transform: 'none' }, { transform: 'translateY(-101%)' }]);
+  const a = wakeGo('.w-bot', [{ transform: 'none' }, { transform: 'translateY(101%)' }]);
+  await a.finished.catch(() => {});
+  if (a.playState === 'finished') $('wake').hidden = true;
 }
-L.onPadPresence?.((what) => { saverWake(); if (what === 'sleep') padSleep(); else padWake(); });
-document.addEventListener('visibilitychange', () => { if (asleep && !document.hidden) padWake(); });
+L.onPadPresence?.((what) => {
+  saverWake();
+  if (what === 'cover') padCover();
+  else if (what === 'wake') padWake();
+  else { $('wake').hidden = true; if (what === 'fade') sfx('wake'); }
+});
 
 // ---------- idle screensaver ----------
 // Left alone on a game (its page, or focused in home): its clips play full screen, muted, one after

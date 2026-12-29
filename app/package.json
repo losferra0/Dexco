@@ -11,9 +11,10 @@
     "smoke": "electron . --smoke",
     "dist": "electron-builder --win --publish never",
     "helper": "build\\make-helper.cmd",
+    "extensions": "node build/extensions.js",
     "prestart": "npm run helper",
     "presmoke": "npm run helper",
-    "predist": "npm run helper"
+    "predist": "node --test tests/extensions.test.js && npm run helper"
   },
   "build": {
     "appId": "app.dexco.launcher",
