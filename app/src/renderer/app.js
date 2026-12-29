@@ -1185,32 +1185,31 @@ settingsRead.then(() => L.introMode?.()).then((m) => { if (m === 'wait') setTime
 L.onIntro?.(() => intro());
 
 // ---------- pad docked / picked up ----------
-// 'sleep': the screen closes on a line, then main minimizes the window. The way back plays however the window
-// returns (pad, taskbar, Xbox button), so the closed shutters never stay on screen.
-let asleep = false, waking = false;
-function shutters(open) {
-  const box = $('wake'), go = (s, kf, o) => box.querySelector(s).animate(kf, { fill: 'both', easing: 'cubic-bezier(.7,0,.2,1)', ...o });
-  box.hidden = false;
-  box.getAnimations({ subtree: true }).forEach((a) => a.cancel());
-  const o = open ? { duration: 520, delay: 380 } : { duration: 260 };
-  const move = (y) => (open ? [{ transform: 'none' }, { transform: `translateY(${y})` }] : [{ transform: `translateY(${y})` }, { transform: 'none' }]);
-  if (open) go('b', [{ opacity: 0, transform: 'scaleX(0)' }, { opacity: 1, transform: 'scaleX(.6)', offset: .35 }, { opacity: 1, transform: 'scaleX(.95)', offset: .7 }, { opacity: 0, transform: 'scaleX(1)' }], { duration: 760, easing: 'cubic-bezier(.2,.8,.2,1)' });
-  go('.w-top', move('-101%'), o);
-  return go('.w-bot', move('101%'), o).finished.catch(() => {});
+// On the desktop main fades the whole window ('sleep', 'fade'). With the screen off or the PC asleep, 'cover' hides
+// the page behind a line of light, which stays lit however long the monitor takes, then 'wake' opens it.
+const wakeGo = (s, kf, o) => $('wake').querySelector(s).animate(kf, { fill: 'both', easing: 'cubic-bezier(.7,0,.2,1)', duration: 520, delay: 140, ...o });
+function padCover() {
+  if (reduced || st.intro) return;
+  $('wake').getAnimations({ subtree: true }).forEach((a) => a.cancel());
+  $('wake').hidden = false;
+  wakeGo('b', [{ opacity: 0, transform: 'scaleX(0)' }, { opacity: 1, transform: 'scaleX(.6)' }], { duration: 400, delay: 0, easing: 'cubic-bezier(.2,.8,.2,1)' });
 }
-function padSleep() { if (reduced || st.intro) return; asleep = true; shutters(false); }
 async function padWake() {
-  if (waking || st.intro) return;
-  asleep = false;
   sfx('wake');
-  if (reduced) { $('wake').hidden = true; return; }
-  waking = true;
-  await shutters(true);
-  waking = false;
-  if (!asleep) $('wake').hidden = true;
+  if (reduced || st.intro) { $('wake').hidden = true; return; }
+  if ($('wake').hidden) padCover();
+  wakeGo('b', [{ opacity: 1, transform: 'scaleX(.6)' }, { opacity: 1, transform: 'scaleX(.95)', offset: .5 }, { opacity: 0, transform: 'scaleX(1)' }], { duration: 480, delay: 0, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  wakeGo('.w-top', [{ transform: 'none' }, { transform: 'translateY(-101%)' }]);
+  const a = wakeGo('.w-bot', [{ transform: 'none' }, { transform: 'translateY(101%)' }]);
+  await a.finished.catch(() => {});
+  if (a.playState === 'finished') $('wake').hidden = true;
 }
-L.onPadPresence?.((what) => { saverWake(); if (what === 'sleep') padSleep(); else padWake(); });
-document.addEventListener('visibilitychange', () => { if (asleep && !document.hidden) padWake(); });
+L.onPadPresence?.((what) => {
+  saverWake();
+  if (what === 'cover') padCover();
+  else if (what === 'wake') padWake();
+  else { $('wake').hidden = true; if (what === 'fade') sfx('wake'); }
+});
 
 // ---------- idle screensaver ----------
 // Left alone on a game (its page, or focused in home): its clips play full screen, muted, one after

@@ -56,7 +56,7 @@ themes or extensions.
 
 **Break reminder** tells you how long you've been playing, over the game.
 
-**Desktop without the controller**: put the controller on its dock (or turn it off) and Dexco makes way for the Windows desktop; pick it up and Dexco comes back, ready to play.
+**Desktop without the controller**: turn the controller off (or put it on its dock) and Dexco makes way for the Windows desktop; turn it on again and Dexco comes back, ready to play. Works with Xbox controllers and with any Bluetooth one.
 
 **Epic achievements** shows the achievements of your Epic games and, if you sign in, the ones you have unlocked.
 

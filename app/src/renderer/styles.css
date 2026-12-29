@@ -392,7 +392,7 @@ body.saving #home, body.saving .page, body.saving #winctl { opacity: 0; translat
   box-shadow: 0 1.5rem 4rem rgba(0,0,0,.5), inset 0 0 0 1px rgba(255,255,255,.06); }
 #pn-wait { color: var(--dim); }
 
-/* Pad docked / picked up: two shutters close on a line of light, and open from it */
+/* Pad picked up with the screen off: two shutters open from a line of light */
 #wake { position: fixed; inset: 0; z-index: 99; overflow: hidden; }
 #wake[hidden] { display: none; }
 #wake i { position: absolute; left: 0; right: 0; height: 50.5%; background: #0c0908; }

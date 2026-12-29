@@ -2,6 +2,7 @@
 // while a game has focus (the renderer's Gamepad API only sees input while our window is focused).
 // XInputGetStateEx (xinput1_4 ordinal 100) is the variant that also reports the Guide (Xbox) button.
 const koffi = require('koffi');
+const btPads = require('./btPads');
 
 const B = {
   up: 0x1, down: 0x2, left: 0x4, right: 0x8, start: 0x10, back: 0x20,
@@ -37,25 +38,28 @@ async function released(max = 1500) {
 
 // Calls onChange(connected) when a pad appears or the last one goes away. What is there on the first call is not
 // a change. A wireless pad can drop out for a moment: gone counts only after `off` ms.
+// .slept(): the PC went to sleep. A pad that was there counts as new if it is there again afterwards.
 function presence(onChange, { on = 300, off = 1500 } = {}) {
   let state, last, since;
-  return (connected, now) => {
+  const feed = (connected, now) => {
     if (connected !== last) { last = connected; since = now; }
     if (state === undefined) state = connected;
     else if (connected !== state && now - since >= (connected ? on : off)) { state = connected; onChange(state); }
   };
+  feed.slept = () => { if (state) state = null; last = undefined; };
+  return feed;
 }
 
 // onToggle(): Guide pressed, or View+Menu together (for when Game Bar / Steam keep the Guide button).
 // onNav(action): menu navigation, only while wantNav() is true (the overlay is open).
-// onPresence(connected): see presence().
+// onPresence(connected): see presence(). Returns { slept }, also there.
 function start({ onToggle, onNav, wantNav, onPresence }) {
-  const getState = load();
-  if (!getState) return () => {};
+  const getState = load() || (() => 1); // no XInput: no pad there, Bluetooth ones still count
   const prev = [0, 0, 0, 0];
   const held = {}; // action -> next repeat time
   const present = presence(onPresence);
-  const timer = setInterval(() => {
+  let bt = false, btNext = 0;
+  setInterval(() => {
     const now = Date.now();
     const down = new Set();
     anyDown = false;
@@ -73,7 +77,8 @@ function start({ onToggle, onNav, wantNav, onPresence }) {
       if (Math.abs(s.lx) > DEAD && Math.abs(s.lx) >= Math.abs(s.ly)) down.add(s.lx < 0 ? 'left' : 'right');
       else if (Math.abs(s.ly) > DEAD) down.add(s.ly > 0 ? 'up' : 'down'); // XInput Y axis points up
     }
-    present(connected, now);
+    if (now >= btNext) { btNext = now + 500; bt = btPads.connected(); }
+    present(connected || bt, now);
     if (!wantNav()) { for (const a of Object.keys(held)) delete held[a]; return; }
     for (const a of Object.keys(held)) if (!down.has(a)) delete held[a];
     for (const a of down) {
@@ -81,7 +86,7 @@ function start({ onToggle, onNav, wantNav, onPresence }) {
       else if (held[a] && now >= held[a]) { held[a] = now + RATE; onNav(a); }
     }
   }, 16);
-  return () => clearInterval(timer);
+  return { slept: present.slept };
 }
 
 module.exports = { start, released, presence };
