@@ -6,7 +6,6 @@
 const { app, BrowserWindow, ipcMain, safeStorage, session } = require('electron');
 const fs = require('fs');
 const path = require('path');
-const { t } = require('../renderer/i18n.js');
 
 const CLIENT = '34a02cf8f4414e29b15921876da36f9a';
 const SECRET = 'daafbccc737745039dffe53d94fc76cf';
@@ -15,7 +14,7 @@ const REDIRECT = `https://www.epicgames.com/id/api/redirect?clientId=${CLIENT}&r
 const GRAPHQL = 'https://graphql.epicgames.com/ue/graphql';
 
 const file = () => path.join(app.getPath('userData'), 'epic.json');
-let on = false; // installed
+let ctx = null; // set while installed
 let access = null; // { token, until }
 
 function saved() { try { return JSON.parse(fs.readFileSync(file(), 'utf8')); } catch { return null; } }
@@ -40,7 +39,7 @@ async function oauth(body) {
 function login(parent) {
   return new Promise((resolve, reject) => {
     const w = new BrowserWindow({
-      parent, modal: !!parent, width: 520, height: 760, autoHideMenuBar: true, title: t('Accedi a Epic Games'),
+      parent, modal: !!parent, width: 520, height: 760, autoHideMenuBar: true, title: ctx.t('Accedi a Epic Games'),
       webPreferences: { session: session.fromPartition('epic-login') }, // own cookies, nothing shared with the launcher
     });
     let done = false;
@@ -95,7 +94,7 @@ const defsCache = new Map(); // sandboxId -> { at, list }
 
 // The game's achievements in the launcher's format, with the account's unlocks when signed in.
 async function achievements(sandboxId) {
-  if (!on) return [];
+  if (!ctx) return [];
   let d = defsCache.get(sandboxId);
   if (!d || Date.now() - d.at > 864e5) {
     const data = await graphql(DEFS, { sandboxId, locale: 'it' });
@@ -126,12 +125,12 @@ async function achievements(sandboxId) {
 
 const HANDLERS = { 'epic:status': status, 'epic:logout': logout };
 module.exports = {
-  start(ctx) {
-    on = true;
+  start(c) {
+    ctx = c;
     for (const [k, fn] of Object.entries(HANDLERS)) ipcMain.handle(k, () => fn());
     ipcMain.handle('epic:login', () => login(ctx.window()));
   },
-  stop() { on = false; for (const k of [...Object.keys(HANDLERS), 'epic:login']) ipcMain.removeHandler(k); },
+  stop() { ctx = null; for (const k of [...Object.keys(HANDLERS), 'epic:login']) ipcMain.removeHandler(k); },
   removed: logout,
   achievements,
 };

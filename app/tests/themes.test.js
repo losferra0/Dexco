@@ -165,11 +165,11 @@ test('themeCss: urls inside strings are left alone (only text), real ones point 
 test('official themes: every one in the Marketplace is complete and survives the sanitizer', () => {
   const { readPackage } = require('../src/main/community/manifest');
   const features = require('../src/main/features');
-  features.init({ getSettings: () => ({}), saveSettings() {} });
+  features.init({ getSettings: () => ({}), files: { sweep() {} } });
   const themes = features.list().filter((f) => f.theme);
   assert.ok(themes.length);
   for (const f of themes) {
-    const pkg = readPackage('theme', path.join(__dirname, '..', 'src', 'themes', f.id));
+    const pkg = readPackage('theme', path.join(__dirname, '..', 'extensions', f.id));
     assert.ok(pkg.ok, pkg.error);
     assert.strictEqual(pkg.name, f.name);
     assert.ok(fixedColors(pkg));

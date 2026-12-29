@@ -7,6 +7,8 @@
 - **The in-game menu no longer pauses the game**: it keeps running underneath. Going to the library still pauses it (Settings › In game).
 - Going from a game to the library: a game that took the front back left Dexco without the controller, or sent you back to the game. Dexco now makes sure it stays in front.
 - **Desktop without the controller**: Dexco now fades out when the controller turns off or goes on its dock, and fades in when it comes back. If the screen was off, turning on the controller lights it and Dexco opens with the animation it had before. It now works with any Bluetooth controller, PlayStation, Switch and generic ones included, not only with Xbox-compatible ones.
+- **Marketplace extensions and themes are no longer in the installer**: Dexco downloads one when you install it, and deletes its files when you remove it. Installing it again downloads it again. What you made with it, like your clips, stays.
+- If you update from an earlier version, the ones you use are downloaded on their own the first time Dexco starts.
 
 ## 0.5.2 – 2026-12-27
 

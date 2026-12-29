@@ -2,7 +2,6 @@
 // saves a clip/screenshot by pressing Medal's own hotkeys (Medal has no public API for that).
 const fs = require('fs');
 const path = require('path');
-const { pressKey } = require('./running');
 
 let ctx = null;
 const present = () => fs.existsSync(path.join(process.env.LOCALAPPDATA || '', 'Medal', 'Medal.exe'));
@@ -10,7 +9,6 @@ const present = () => fs.existsSync(path.join(process.env.LOCALAPPDATA || '', 'M
 module.exports = {
   start(c) { ctx = c; },
   stop() { /* nothing runs on its own */ },
-  present,
   info: () => (present() ? { clip: ctx.getSettings().medalClipKey, shot: ctx.getSettings().medalShotKey, live: true, medal: true } : null),
   // The overlay goes first, so it is not in the picture and the key reaches Medal over the game.
   async capture(kind) {
@@ -18,7 +16,7 @@ module.exports = {
     if (!key) return false;
     ctx.hideOverlay();
     await new Promise((r) => setTimeout(r, 600));
-    await pressKey(key);
+    await ctx.pressKey(key);
     return true;
   },
 };

@@ -1,0 +1,2 @@
+# Dexco checks these files byte by byte once downloaded (src/main/extensions.json): the same line endings everywhere
+app/extensions/** text=auto eol=lf

@@ -41,8 +41,9 @@ contextBridge.exposeInMainWorld('launcher', {
   toLibrary: () => ipcRenderer.invoke('game:library'),
   setVolume: (pct) => ipcRenderer.invoke('game:volume', pct),
   // official features (Settings › Marketplace)
-  featuresList: () => ipcRenderer.invoke('features:list'), // [{ id, name, desc, asks, installed }]
+  featuresList: () => ipcRenderer.invoke('features:list'), // [{ id, name, desc, asks, installed, pending, page }]
   featureSet: (id, on) => ipcRenderer.invoke('features:set', id, on),
+  onFeatures: (cb) => { ipcRenderer.on('features:changed', () => cb()); }, // one that was waiting for its download is ready
   // clips: these answer only while the feature is installed
   clipsList: (id) => ipcRenderer.invoke('clips:list', id), // [{ type: 'clip' | 'shot', url, thumb, time, own }]
   clipsCapture: (kind) => ipcRenderer.invoke('clips:capture', kind), // 'clip' | 'shot'; true once saved
