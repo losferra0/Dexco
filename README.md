@@ -32,7 +32,7 @@ press the Xbox button, and get an in-game menu, as you would on a real console.
 ### In-game overlay
 Press the **Xbox button** (or Alt+Shift+G) while playing:
 - Resume, change the game's volume, browse achievements, save a clip or a screenshot (with Clip or Medal installed), go back to the library, or close the game.
-- **The game is paused while the overlay is open**, so your controller moves only the menu. Going back to the library keeps it paused (the story doesn't move on) and mutes it, as on a console. Games with anti-cheat are never paused.
+- **The game keeps running while the overlay is open.** Going back to the library pauses it (the story doesn't move on, and your controller moves only Dexco) and mutes it, as on a console. Games with anti-cheat are never paused.
 - **Close game** asks the game to quit first, so it can save, and forces it only if it doesn't respond.
 
 ![Overlay](screenshots/overlay.png)

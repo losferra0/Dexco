@@ -5,7 +5,7 @@ const path = require('path');
 const libraries = require('./libraries');
 const { palette } = require('./palette');
 const artwork = require('./artwork');
-const { detector, killGame, setMuted, focusGame, gameWindow, followWindow, isForeground, hasWindow, getVolume, setVolume, focusWindow, showDesktop, freezeGame, hasAntiCheat } = require('./running');
+const { detector, killGame, setMuted, focusGame, gameWindow, followWindow, takeFront, isForeground, hasWindow, getVolume, setVolume, focusWindow, showDesktop, freezeGame, hasAntiCheat } = require('./running');
 const notify = require('./notify');
 const stream = require('./stream');
 const updater = require('./updater');
@@ -359,7 +359,13 @@ function finish(token) {
   sendState(token.game.id, token.away ? 'closed' : 'exited');
   if (!token.away) front();
 }
-function front() { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.moveTop(); win.focus(); } }
+// Windows often refuses win.focus() when another program is in front (the pad gives us no input event): the helper insists.
+function front() {
+  if (!win) return;
+  if (win.isMinimized()) win.restore();
+  win.show(); win.moveTop(); win.focus();
+  focusWindow(win).catch(() => {});
+}
 
 // The running game, checked live (a game closed from outside ends its session here). null when none.
 async function runningGame() {
@@ -370,24 +376,43 @@ async function runningGame() {
   return null;
 }
 
-// Overlay "Libreria": the game keeps running, muted, while the launcher is in front.
+// Overlay "Libreria": the game waits, muted, while the launcher is in front.
 function toLibrary() {
   const s = session;
   if (!s?.started) return;
   if (!s.away) { s.away = true; s.muted = !!settings.muteAway; if (s.muted) setMuted(s.game, true); }
   sendState(s.game.id, 'away');
-  // Over the game, which may be topmost itself: briefly on top so Windows lets us take the front.
-  if (win) { win.setAlwaysOnTop(true, 'screen-saver'); front(); setTimeout(() => { if (session?.away) win?.setAlwaysOnTop(false); }, 1500); }
+  s.settling = true; // the game may take the front back meanwhile: that is not the player going back to it
+  // Over the game, which may be topmost itself: on top until the front is ours.
+  if (win) { win.setAlwaysOnTop(true, 'screen-saver'); front(); }
   overlay.hide(); // after the launcher took the front: hiding first hands it back to the game
   syncPause(s);
+  settle(s).catch((e) => console.error('library focus failed', e));
+}
+async function settle(s) {
+  const active = () => session === s && !!s.away && !!win;
+  const ok = await takeFront({ focus: () => focusWindow(win), stolen: () => isForeground(s.game), active, pause: () => wait(250) });
+  s.settling = false;
+  if (session === s) win?.setAlwaysOnTop(false);
+  if (!active()) return;
+  console.log(`[game] in libreria${ok ? '' : ', ma il primo piano non è di Dexco'}`);
+  if (!ok) await backInGame(s); // never a paused, muted game in front
+}
+// The game is in front again without "Riprendi" (Alt+Tab, or it took the front itself): count it as resuming.
+async function backInGame(s) {
+  if (!s?.away || s.settling || !(await isForeground(s.game)) || session !== s || !s.away) return;
+  s.away = false;
+  syncPause(s);
+  if (s.muted) setMuted(s.game, false);
+  sendState(s.game.id, 'running');
 }
 
-// While the launcher or the overlay is in front, the game's processes are suspended (like a console's home
-// menu): the story does not go on, and the controller doesn't move the game too (games read it even without
-// the focus). Not for games with an anti-cheat, which could kick the player for it.
+// While the launcher is in front, the game's processes are suspended (like a console's home menu): the story
+// does not go on, and the controller doesn't move the game too (games read it even without the focus).
+// The overlay leaves the game running. Not for games with an anti-cheat, which could kick the player for it.
 // Brings the game to the state it should be in now. One call at a time: suspending twice needs two resumes.
 function syncPause(s) {
-  const want = () => session === s && !s.closing && !!settings.freezeAway && (s.away || overlay.isOpen());
+  const want = () => session === s && !s.closing && !!settings.freezeAway && s.away;
   s.pausing = (s.pausing || Promise.resolve()).then(async () => {
     if (SMOKE || want() === !!s.frozen) return;
     if (!s.frozen) {
@@ -412,13 +437,11 @@ function tellFeatures() {
   features.session(s?.started && !SMOKE ? { game: s.game, paused: !!s.frozen || !!s.away } : null);
 }
 
-// Overlay closed over a running game: back in front (Windows may pick the launcher instead) and resumed.
+// Overlay closed over a running game: back in front (Windows may pick the launcher instead).
 async function overlayGone() {
   const s = session;
   if (SMOKE || !s?.started || s.away) return;
-  const front = await focusGame(s.game);
-  await syncPause(s);
-  if (!front && session === s && !s.away && !overlay.isOpen()) focusGame(s.game);
+  if (!(await focusGame(s.game)) && session === s && !s.away && !overlay.isOpen()) focusGame(s.game);
 }
 
 // Back to the game: unmuted, black launcher behind it, game window in front.
@@ -498,13 +521,10 @@ async function toggleOverlay() {
   const g = session?.started && !session.away && games.find((x) => x.id === session.game.id);
   if (!g) {
     console.log(`[overlay] ${session?.away ? 'in libreria' : `nessun gioco in corso${session ? ' (ancora in avvio)' : ''}`}: mostro il launcher`);
-    if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
-    return;
+    return front();
   }
   console.log(`[overlay] apro su ${g.title}`);
-  const s = session;
-  await overlay.show(await overlayInfo(g, { startedAt: s.started, canClose: !!g.installDir, away: !!s.away, volume: await getVolume(g) }));
-  syncPause(s); // after the overlay took the front
+  await overlay.show(await overlayInfo(g, { startedAt: session.started, canClose: !!g.installDir, away: false, volume: await getVolume(g) }));
 }
 
 // Pad put on its dock (it disconnects): Dexco leaves the screen to the Windows desktop. Picked up again: Dexco
@@ -624,16 +644,7 @@ function createWindow() {
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
   win.once('ready-to-show', () => { win.show(); win.focus(); });
   win.on('closed', () => { win = null; app.quit(); }); // hidden windows (overlay, notifications, integrations) must not keep the app alive, and a game paused
-  // Alt+Tab from the launcher back into a game left running: count it as resuming.
-  win.on('blur', () => setTimeout(async () => {
-    const s = session;
-    if (s?.away && !BrowserWindow.getFocusedWindow() && (await isForeground(s.game)) && session === s && s.away) {
-      s.away = false;
-      syncPause(s);
-      if (s.muted) setMuted(s.game, false);
-      sendState(s.game.id, 'running');
-    }
-  }, 600));
+  win.on('blur', () => setTimeout(() => backInGame(session), 600));
 }
 
 // Icon in the notification area (behind the taskbar's arrow): a click does what the Xbox button does.
