@@ -669,7 +669,7 @@ const REFRESH_STEPS = [5, 10, 15, 30, 60];
 const MEDAL_KEYS = ['', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12', 'Alt+F8', 'Alt+F9', 'Alt+F10', 'Ctrl+F8', 'Ctrl+F9'];
 const CLIP_KEYS = ['', 'F6', 'F7', 'F8', 'F9', 'F10', 'Alt+F8', 'Alt+F9', 'Alt+F10', 'Ctrl+F8', 'Ctrl+F9'];
 const mins = (m) => (m < 60 ? t('{n} min', { n: m }) : m % 60 ? t('{h} h {m} min', { h: Math.floor(m / 60), m: m % 60 }) : t(m === 60 ? '{n} ora' : '{n} ore', { n: m / 60 }));
-const sset = { cat: 0, row: 0, pane: 'rows', market: 'all' }; // market: the Marketplace filter, all | themes | ext
+const sset = { cat: 0, row: 0, pane: 'rows', edit: false, market: 'all' }; // edit: left/right change the row's value (ok on a choice); market: the Marketplace filter, all | themes | ext
 
 function settingCats() {
   const s = st.settings;
@@ -882,13 +882,14 @@ function drawSettings() {
     b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(i === sset.cat)); b.tabIndex = -1;
     b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${SICON[c.id]}</svg>`;
     b.append(el('span', null, c.label));
-    b.onclick = () => { if (i !== sset.cat) sfx('tab'); sset.cat = i; sset.row = 0; sset.pane = 'rows'; drawSettings(); };
+    b.onclick = () => { if (i !== sset.cat) sfx('tab'); sset.cat = i; sset.row = 0; sset.pane = 'rows'; sset.edit = false; drawSettings(); };
     return b;
   }));
   $('set-title').querySelector('span').textContent = cat.label;
   const rows = cat.rows();
   sset.row = clamp(sset.row, rows.length);
   st.rows = rows;
+  if (!editable(rows[sset.row])) sset.edit = false; // the list changed under it
   $('set-rows').replaceChildren(...rows.map((r, i) => {
     const b = el('div', 'srow' + (r.type === 'info' ? ' static' : ''));
     b.tabIndex = -1;
@@ -900,8 +901,8 @@ function drawSettings() {
     if (r.desc) t.append(el('small', null, r.desc));
     if (r.where) t.append(el('small', 'where', r.where));
     b.append(t, control(r));
-    b.onclick = (e) => { sset.row = i; sset.pane = 'rows'; const d = e.target.closest('[data-d]')?.dataset.d; const sw = e.target.closest('[data-v]')?.dataset.v; if (sw != null && r.type === 'color') { sfx('step'); r.set(sw); } else rowAct(r, d ? Number(d) : undefined); };
-    b.onmouseenter = () => { if (body.dataset.input === 'mouse') { sset.row = i; sset.pane = 'rows'; markSettings(); } };
+    b.onclick = (e) => { sset.row = i; sset.pane = 'rows'; sset.edit = false; const d = e.target.closest('[data-d]')?.dataset.d; const sw = e.target.closest('[data-v]')?.dataset.v; if (sw != null && r.type === 'color') { sfx('step'); r.set(sw); } else rowAct(r, d ? Number(d) : undefined); };
+    b.onmouseenter = () => { if (body.dataset.input === 'mouse') { if (i !== sset.row) sset.edit = false; sset.row = i; sset.pane = 'rows'; markSettings(); } };
     return b;
   }));
   markSettings();
@@ -923,20 +924,22 @@ function control(r) {
   if (r.type === 'action') return el('span', 'sbtn' + (r.danger ? ' danger' : r.tone ? ' ' + r.tone : ''), r.btn);
   return el('span', 'sval', r.value || '');
 }
-// ok (dir undefined) or left/right (dir -1/1) on a row.
+const editable = (r) => r?.type === 'choice' || r?.type === 'color';
+// A click or ok (dir undefined), or a step (dir -1/1) on a choice.
 function rowAct(r, dir) {
   if (!r) return;
-  if (r.type === 'toggle') { const on = dir == null ? !r.on : dir > 0; sfx(on ? 'on' : 'off'); r.set(on); }
-  else if (r.type === 'choice' || r.type === 'color') {
+  if (r.type === 'toggle') { sfx(r.on ? 'off' : 'on'); r.set(!r.on); }
+  else if (editable(r)) {
     const keys = r.type === 'color' ? r.options.map(([k]) => k) : r.options.map(([v]) => v);
     const i = keys.indexOf(r.value);
     sfx('step');
     r.set(keys[(Math.max(0, i) + (dir ?? 1) + keys.length) % keys.length]);
-  } else if (r.type === 'action' && dir == null) { sfx('ok'); r.run(); }
+  } else if (r.type === 'action') { sfx('ok'); r.run(); }
 }
 function markSettings() {
   const rows = $('set-rows').children, cats = $('set-cats').children;
   [...rows].forEach((x, k) => x.classList.toggle('focus', sset.pane === 'rows' && k === sset.row));
+  [...rows].forEach((x, k) => x.classList.toggle('edit', sset.edit && k === sset.row));
   [...cats].forEach((x, k) => x.classList.toggle('focus', sset.pane === 'cats' && k === sset.cat));
   const f = sset.pane === 'rows' ? rows[sset.row] : cats[sset.cat];
   f?.focus({ preventScroll: true });
@@ -944,24 +947,26 @@ function markSettings() {
 }
 function settingsAct(a) {
   const n = st.rows.length, cats = $('set-cats').children.length;
+  if (sset.edit && (a === 'ok' || a === 'back')) { sset.edit = false; sfx(a); markSettings(); return; }
   if (a === 'back' || a === 'settings') return closeSettings();
-  if (a === 'prevTab' || a === 'nextTab') { sfx('tab'); sset.cat = (sset.cat + (a === 'prevTab' ? -1 : 1) + cats) % cats; sset.row = 0; drawSettings(); return; }
+  if (a === 'prevTab' || a === 'nextTab') { sfx('tab'); sset.cat = (sset.cat + (a === 'prevTab' ? -1 : 1) + cats) % cats; sset.row = 0; sset.edit = false; drawSettings(); return; }
   if (sset.pane === 'cats') {
     if (a === 'up' || a === 'down') { const c = clamp(sset.cat + (a === 'up' ? -1 : 1), cats); if (c !== sset.cat) { sfx('move'); sset.cat = c; sset.row = 0; drawSettings(); } }
     else if (a === 'right' || a === 'ok') { sset.pane = 'rows'; sfx('move'); markSettings(); }
     return;
   }
   const r = st.rows[sset.row];
+  if (sset.edit) { if (a === 'left' || a === 'right') rowAct(r, a === 'left' ? -1 : 1); return; }
   if (a === 'up' || a === 'down') { const i = clamp(sset.row + (a === 'up' ? -1 : 1), n); if (i !== sset.row) { sfx('move'); sset.row = i; markSettings(); } }
-  else if (a === 'left' && (!r || r.type === 'action' || r.type === 'info')) { sset.pane = 'cats'; sfx('move'); markSettings(); }
-  else if (a === 'left' || a === 'right') rowAct(r, a === 'left' ? -1 : 1);
+  else if (a === 'left') { sset.pane = 'cats'; sfx('move'); markSettings(); }
+  else if (a === 'ok' && editable(r)) { sset.edit = true; sfx('ok'); markSettings(); }
   else if (a === 'ok') rowAct(r);
 }
 async function openSettings() {
   if (topView() === 'settings' || st.busy) return;
   if (st.searching) closeSearch(false);
   sfx('open');
-  st.stack.push('settings'); sset.row = 0; sset.pane = 'rows'; $('settings').hidden = false;
+  st.stack.push('settings'); sset.row = 0; sset.pane = 'rows'; sset.edit = false; $('settings').hidden = false;
   drawSettings();
   try { st.settings = await L.getSettings(); st.epic = hasFeature('epic') ? await L.epicStatus() : null; drawSettings(); } catch { /* keep defaults shown */ }
   loadCommunity();
