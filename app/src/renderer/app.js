@@ -1175,20 +1175,21 @@ L.onIntro?.(() => intro());
 
 // ---------- pad docked / picked up ----------
 // On the desktop main fades the whole window ('sleep', 'fade'). With the screen off or the PC asleep, 'cover' hides
-// the page until the monitor shows a picture, then 'wake' opens it from a line of light.
+// the page behind a line of light, which stays lit however long the monitor takes, then 'wake' opens it.
+const wakeGo = (s, kf, o) => $('wake').querySelector(s).animate(kf, { fill: 'both', easing: 'cubic-bezier(.7,0,.2,1)', duration: 520, delay: 140, ...o });
 function padCover() {
   if (reduced || st.intro) return;
   $('wake').getAnimations({ subtree: true }).forEach((a) => a.cancel());
   $('wake').hidden = false;
+  wakeGo('b', [{ opacity: 0, transform: 'scaleX(0)' }, { opacity: 1, transform: 'scaleX(.6)' }], { duration: 400, delay: 0, easing: 'cubic-bezier(.2,.8,.2,1)' });
 }
 async function padWake() {
   sfx('wake');
   if (reduced || st.intro) { $('wake').hidden = true; return; }
-  padCover();
-  const go = (s, kf, o) => $('wake').querySelector(s).animate(kf, { fill: 'both', easing: 'cubic-bezier(.7,0,.2,1)', duration: 520, delay: 380, ...o });
-  go('b', [{ opacity: 0, transform: 'scaleX(0)' }, { opacity: 1, transform: 'scaleX(.6)', offset: .35 }, { opacity: 1, transform: 'scaleX(.95)', offset: .7 }, { opacity: 0, transform: 'scaleX(1)' }], { duration: 760, delay: 0, easing: 'cubic-bezier(.2,.8,.2,1)' });
-  go('.w-top', [{ transform: 'none' }, { transform: 'translateY(-101%)' }]);
-  const a = go('.w-bot', [{ transform: 'none' }, { transform: 'translateY(101%)' }]);
+  if ($('wake').hidden) padCover();
+  wakeGo('b', [{ opacity: 1, transform: 'scaleX(.6)' }, { opacity: 1, transform: 'scaleX(.95)', offset: .5 }, { opacity: 0, transform: 'scaleX(1)' }], { duration: 480, delay: 0, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  wakeGo('.w-top', [{ transform: 'none' }, { transform: 'translateY(-101%)' }]);
+  const a = wakeGo('.w-bot', [{ transform: 'none' }, { transform: 'translateY(101%)' }]);
   await a.finished.catch(() => {});
   if (a.playState === 'finished') $('wake').hidden = true;
 }

@@ -4,7 +4,7 @@ const koffi = require('koffi');
 
 const DISPLAY_STATE = Buffer.from('5695e66f4a70a0478f24c28d936fda47', 'hex'); // GUID_CONSOLE_DISPLAY_STATE
 const RECENT = 15000; // the PC may light the screen before the pad that woke it shows up
-const WARM = 2000; // shortcut: a guess at how long a monitor takes to show a picture, make it a setting if it is wrong for some
+const WARM = 4000; // shortcut: a guess at how long a monitor takes to show a picture, make it a setting if it is wrong for some
 
 // off(), on(): the screen's state changed. dark(): off, or only just back on. warmup(): ms until the monitor shows a picture.
 function tracker(now = Date.now) {

@@ -3,7 +3,7 @@
 ## Unreleased
 
 - **A filter in the Marketplace**: show everything, only themes or only extensions.
-- **Desktop without the controller**: Dexco now fades out when the controller turns off or goes on its dock, and fades in when it comes back. If the screen was off or the PC asleep, turning on the controller lights the screen and Dexco opens with the animation it had before. It now works with any Bluetooth controller, PlayStation, Switch and generic ones included, not only with Xbox-compatible ones.
+- **Desktop without the controller**: Dexco now fades out when the controller turns off or goes on its dock, and fades in when it comes back. If the screen was off, turning on the controller lights it and Dexco opens with the animation it had before. It now works with any Bluetooth controller, PlayStation, Switch and generic ones included, not only with Xbox-compatible ones.
 
 ## 0.5.2 – 2026-12-27
 

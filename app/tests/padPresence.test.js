@@ -42,9 +42,9 @@ test('display: dark while off and just after, with time for the monitor to warm 
   d.on(); // Windows reports the state at start: not a change
   assert.equal(d.dark(), false);
   d.off(); now += 60000;
-  assert.equal(d.dark(), true); assert.equal(d.warmup(), 2000);
+  assert.equal(d.dark(), true); assert.equal(d.warmup(), 4000);
   d.on(); d.on(); now += 500;
-  assert.equal(d.dark(), true); assert.equal(d.warmup(), 1500);
+  assert.equal(d.dark(), true); assert.equal(d.warmup(), 3500);
   now += 14500;
   assert.equal(d.dark(), false); assert.equal(d.warmup(), 0);
 });
