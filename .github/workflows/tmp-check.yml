@@ -1,0 +1,33 @@
+name: tmp-check
+on: { push: { branches: [claude/project-thread-h24g9a] } }
+permissions: { contents: read }
+jobs:
+  win:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    strategy: { fail-fast: false, matrix: { part: [test, smoke] } }
+    defaults: { run: { working-directory: app, shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - if: matrix.part != 'quit'
+        run: npm ci
+      - if: matrix.part == 'test'
+        run: |
+          npm test > out.txt 2>&1 || true
+          echo "::notice::$(grep -E '^(not ok|# (tests|pass|fail))|✖|^ℹ (tests|pass|fail)' out.txt | head -30 | tr '\n' '|')"
+      - if: matrix.part == 'smoke'
+        run: |
+          timeout 300 npm run smoke > out.txt 2>&1; code=$?
+          echo "::notice::exit $code $(grep -E 'smoke|rror' out.txt | cut -c1-300 | tail -40 | tr '\n' '|' | tail -c 3500)"
+      - if: matrix.part == 'quit'
+        run: |
+          cat > p.js <<'J'
+          const { spawn, execFile } = require('child_process'), how = process.argv[2];
+          const a = ['-e', `setTimeout(() => require('fs').writeFileSync('${how}.txt', 'x'), 1500)`];
+          if (how === 'detached') { const c = spawn(process.execPath, a, { detached: true, windowsHide: true, stdio: 'ignore' }); c.unref(); } else execFile(process.execPath, a, () => {});
+          setTimeout(() => process.exit(), 200);
+          J
+          node p.js plain; node p.js detached; sleep 5
+          echo "::notice::helper finished after the parent quit: plain=$(test -f plain.txt && echo yes || echo no) detached=$(test -f detached.txt && echo yes || echo no)"
