@@ -9,7 +9,12 @@ jobs:
       - run: build\make-helper.cmd
         shell: cmd
         working-directory: app
-      - run: pip install vgamepad
+      - run: |
+          Invoke-WebRequest https://files.pythonhosted.org/packages/06/a5/990701a89ea8d7528a269c2be1ba71d888de38a762a1b0f8d8eae4c2be62/vgamepad-0.2.0.tar.gz -OutFile v.tgz
+          tar xzf v.tgz
+          $p = Start-Process msiexec -ArgumentList '/i',"$PWD\vgamepad-0.2.0\vgamepad\win\vigem\install\x64\ViGEmBusSetup_x64.msi",'/qn' -PassThru
+          if (!$p.WaitForExit(90000)) { throw 'msi hangs' }; "msi exit $($p.ExitCode)"
+        timeout-minutes: 3
       - shell: python
         run: |
           import subprocess, time, threading
@@ -17,6 +22,7 @@ jobs:
           out, err = [], []
           for s, l in ((p.stdout, out), (p.stderr, err)): threading.Thread(target=lambda s=s, l=l: [l.append(x.strip()) for x in s], daemon=True).start()
           time.sleep(3); print('stderr', err, 'exit', p.poll(), flush=True)
+          import sys; sys.path.insert(0, 'vgamepad-0.2.0')
           import vgamepad as vg
           B = vg.DS4_BUTTONS
           g = vg.VDS4Gamepad(); time.sleep(3)
@@ -30,7 +36,11 @@ jobs:
                 step('share+options', 0, B.DS4_BUTTON_SHARE, B.DS4_BUTTON_OPTIONS), step('options+share', 0, B.DS4_BUTTON_OPTIONS, B.DS4_BUTTON_SHARE), step('share again', 1, B.DS4_BUTTON_SHARE)]
           p.stdin.close(); code = p.wait(5); print('exit on close', code, 'stderr', err)
           assert all(ok) and code == 0
-      - if: always()
-        run: npm ci && npm test
+  unit:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci && npm test
         working-directory: app
         shell: cmd
