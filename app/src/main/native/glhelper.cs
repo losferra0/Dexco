@@ -15,6 +15,7 @@
 //   glhelper audio <dir> <gdm> streams what the game (g), Discord (d) and the microphone (m) sound like, each on
 //                             its own track, until stdin closes: see class Tracks
 //   glhelper video <hwnd> <pid> hands the pictures of a window to process <pid>, until stdin closes: see class Video
+//   glhelper share            prints "share" each time a controller's Share button is pressed, until stdin closes: see class SharePad
 //   glhelper haswin <dir>     prints 1 when the game shows a real window (a third of the screen or more):
 //                             splash and anti-cheat pop-ups (BattlEye, EAC) are smaller than that
 using System;
@@ -26,6 +27,7 @@ using System.Text;
 static class Program {
   static int Main(string[] a) {
     if (a.Length == 1 && a[0] == "desktop") return Win.ShowDesktop() ? 0 : 1;
+    if (a.Length == 1 && a[0] == "share") { SharePad.Run(); return 0; }
     if (a.Length < 2) return 2;
     if (a[0] == "key") { try { return Keys.Press(a[1]) ? 0 : 1; } catch { return 1; } }
     // fghwnd <hwnd>: put one of our own windows (the overlay) in the foreground, so input stops going to the game.
@@ -213,6 +215,94 @@ static class Win {
   public static bool IsForeground(HashSet<int> pids) {
     int pid; GetWindowThreadProcessId(GetForegroundWindow(), out pid);
     return pids.Contains(pid);
+  }
+}
+
+// The Share button (Create on a DualSense). XInput doesn't report it, so: Xbox controllers through GameInput, part of
+// Windows, on any connection; PlayStation ones, and the Xbox one on Bluetooth, from the reports they send (raw input).
+// Both also see it while a game is in front, and leave the game its input.
+class SharePad : System.Windows.Forms.NativeWindow {
+  [StructLayout(LayoutKind.Sequential)] struct RAWINPUTDEVICE { public ushort Page, Usage; public int Flags; public IntPtr Window; }
+  [DllImport("user32.dll", SetLastError = true)] static extern bool RegisterRawInputDevices(RAWINPUTDEVICE[] d, int n, int size);
+  [DllImport("user32.dll")] static extern int GetRawInputData(IntPtr h, int cmd, byte[] data, ref int size, int header);
+  [DllImport("user32.dll")] static extern int GetRawInputDeviceInfo(IntPtr h, int cmd, byte[] data, ref int size);
+  [DllImport("gameinput.dll")] static extern int GameInputCreate(out IntPtr input);
+
+  // GameInput v0, the version in Windows: its methods are called by their place in the table.
+  delegate void SystemButton(ulong token, IntPtr ctx, IntPtr device, ulong time, int now, int before);
+  delegate int RegisterSystemButton(IntPtr me, IntPtr device, int buttons, IntPtr ctx, SystemButton f, out ulong token);
+  delegate void SetFocusPolicy(IntPtr me, int policy);
+  static readonly SystemButton OnSystemButton = (token, ctx, device, time, now, before) => { if ((now & ~before & 2) != 0) Say(); };
+  static T Method<T>(IntPtr o, int slot) { return (T)(object)Marshal.GetDelegateForFunctionPointer(Marshal.ReadIntPtr(Marshal.ReadIntPtr(o), slot * IntPtr.Size), typeof(T)); }
+  static void Listen() {
+    try {
+      IntPtr input; ulong token;
+      Marshal.ThrowExceptionForHR(GameInputCreate(out input));
+      Method<SetFocusPolicy>(input, 21)(input, 0x100); // GameInputEnableBackgroundShareButton
+      Marshal.ThrowExceptionForHR(Method<RegisterSystemButton>(input, 10)(input, IntPtr.Zero, 2, IntPtr.Zero, OnSystemButton, out token)); // GameInputSystemButtonShare
+    } catch (Exception e) { Console.Error.WriteLine("GameInput: " + e.Message); } // not in this Windows: raw input alone
+  }
+
+  static readonly object one = new object();
+  static int last = Environment.TickCount - 1000;
+  static void Say() { // the same press can come from both
+    lock (one) {
+      if (Environment.TickCount - last < 1000) return;
+      last = Environment.TickCount;
+      Console.WriteLine("share");
+    }
+  }
+
+  public static void Run() {
+    var w = new SharePad();
+    w.CreateHandle(new System.Windows.Forms.CreateParams { Parent = new IntPtr(-3) }); // HWND_MESSAGE
+    var d = new[] { 4, 5 }; // joystick, gamepad
+    if (!RegisterRawInputDevices(Array.ConvertAll(d, u => new RAWINPUTDEVICE { Page = 1, Usage = (ushort)u, Flags = 0x100, Window = w.Handle }), 2, Marshal.SizeOf(typeof(RAWINPUTDEVICE)))) // RIDEV_INPUTSINK
+      Console.Error.WriteLine("raw input: " + Marshal.GetLastWin32Error());
+    Listen();
+    new System.Threading.Thread(() => { Console.OpenStandardInput().Read(new byte[1], 0, 1); Environment.Exit(0); }) { IsBackground = true }.Start();
+    System.Windows.Forms.Application.Run();
+  }
+
+  readonly Dictionary<IntPtr, int> held = new Dictionary<IntPtr, int>(); // device -> buttons pressed since Share went down
+  protected override void WndProc(ref System.Windows.Forms.Message m) {
+    if (m.Msg == 0x00FF) Report(m.LParam); // WM_INPUT
+    base.WndProc(ref m);
+  }
+  void Report(IntPtr raw) {
+    int head = 8 + 2 * IntPtr.Size, size = 0, n = 32; // RAWINPUTHEADER; then the size of a report, how many, the reports
+    GetRawInputData(raw, 0x10000003, null, ref size, head); // RID_INPUT
+    var b = new byte[size];
+    if (size < head + 8 || GetRawInputData(raw, 0x10000003, b, ref size, head) != size || BitConverter.ToInt32(b, 0) != 2) return; // RIM_TYPEHID
+    var device = IntPtr.Size == 8 ? new IntPtr(BitConverter.ToInt64(b, 8)) : new IntPtr(BitConverter.ToInt32(b, 8));
+    var info = new byte[32]; info[0] = 32;
+    if (GetRawInputDeviceInfo(device, 0x2000000b, info, ref n) <= 0) return; // RIDI_DEVICEINFO: size, type, vendor, product
+    int vendor = BitConverter.ToInt32(info, 8), product = BitConverter.ToInt32(info, 12), len = BitConverter.ToInt32(b, head), count = BitConverter.ToInt32(b, head + 4);
+    for (int i = 0; i < count; i++) {
+      var r = new byte[len];
+      Array.Copy(b, head + 8 + i * len, r, 0, len);
+      int now = Buttons(vendor, product, r), was;
+      if (now < 0) continue;
+      held.TryGetValue(device, out was);
+      if ((now & 1) != 0) {
+        if (vendor == 0x045E && was == 0) Say();
+        held[device] = was | now;
+      } else if (was != 0) {
+        held.Remove(device);
+        // On release, and not with Options: the two together open the in-game menu.
+        if (vendor == 0x054C && was == 1) Say();
+      }
+    }
+  }
+  // 1: Share, 2: Options; -1: a report that doesn't say.
+  public static int Buttons(int vendor, int product, byte[] r) {
+    int at = -1;
+    if (vendor == 0x045E && product == 0x0B13 && r.Length == 16) return (r[12] & 8) >> 3; // Xbox Series on Bluetooth
+    if (vendor != 0x054C || r.Length < 10) return -1;
+    if (product == 0x05C4 || product == 0x09CC || product == 0x0BA0) at = r[0] == 0x01 ? 6 : r[0] == 0x11 ? 8 : -1; // DualShock 4, its USB adapter
+    else if (product == 0x0CE6 || product == 0x0DF2) // DualSense, DualSense Edge; on Bluetooth the short report until a program asks for the full one
+      at = r[0] == 0x31 ? 10 : r[0] != 0x01 ? -1 : r.Length == 10 || r.Length == 78 ? 6 : 9;
+    return at < 0 || at >= r.Length ? -1 : (r[at] >> 4) & 3;
   }
 }
 
