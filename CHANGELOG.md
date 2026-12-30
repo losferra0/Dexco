@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- **More bugs fixed**:
+  - PC put to sleep with a game open: the hours asleep no longer count as time played, break reminders no longer pile up when it wakes, and integrations no longer stop with “Not responding”.
+  - Quitting Dexco with a game waiting in the library left that game muted in Windows, even the next time you played it.
+  - Starting a second game: Cancel while the first one is closing now really cancels.
+  - A game that closed just as you went back to it left Dexco on a black screen.
+  - “Mute” and “Pause the game in the library” now also apply at once to the game that is waiting. So do new break reminder times to the game you are playing.
+  - Changing the language with a game waiting no longer hides the bar that takes you back to it.
+  - Holding Enter on a game opened its page and started it too.
+  - In-game volume: holding left or right could end on the wrong value.
+  - Updates: opened together with Windows before the network was ready, Dexco didn't look for updates until the next start.
+  - Screensaver: a clip that can't be played left a black screen.
+
 ## 0.6.0 – 2026-12-30
 
 - **Bugs fixed all over Dexco**:

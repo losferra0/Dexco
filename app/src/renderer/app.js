@@ -609,7 +609,8 @@ L.onGameState?.(({ id, state }) => {
   }
   if (state === 'stuck') { toast(t('{game} non si lascia chiudere: chiudilo dal gioco.', { game: g?.title || t('Il gioco') })); return; }
   if ((state === 'closed' || state === 'exited') && st.cur?.id === id) { clipsLoad(st.cur); loadAch(st.cur); } // clips and achievements made while playing
-  if (state === 'closed') { nowPlaying(null); toast(t('{game} è stato chiuso.', { game: g?.title || t('Il gioco') }), 'close'); return; }
+  // 'exited' with the bar still there: it closed just as we were going back to it.
+  if (state === 'closed' || (state === 'exited' && st.playing?.id === id)) { nowPlaying(null); toast(t('{game} è stato chiuso.', { game: g?.title || t('Il gioco') }), 'close'); return; }
   if (state === 'running' && st.playing?.id === id) { nowPlaying(null); st.launching = id; } // resumed
   if (id !== st.launching) return;
   if (state === 'running') { $('launching').hidden = true; body.classList.add('ingame'); }

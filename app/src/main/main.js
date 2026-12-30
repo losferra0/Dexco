@@ -291,6 +291,15 @@ function endSession(token) {
   if (token) syncPause(token); // whatever ended it, nothing of the game stays paused
 }
 
+// Windows remembers the mute for each program: a game that closed by itself while muted would start silent.
+// shortcut: forgotten when Dexco closes, save it to disk if someone meets that.
+const leftMuted = new Set(); // game ids
+function unmute(s) { if (s.muted) setMuted(s.game, false); s.muted = false; }
+async function unmuteAgain(s) {
+  if (!leftMuted.delete(s.game.id)) return;
+  for (let i = 0; i < 20 && session === s && !s.away; i++) { if (Number(await setMuted(s.game, false))) return; await wait(3000); } // until it plays something
+}
+
 async function watch(game, token) {
   const isRunning = detector(game);
   const alive = () => session === token;
@@ -319,6 +328,7 @@ async function watch(game, token) {
   sendState(game.id, 'running');
   tellFeatures();
   toGame(game, token).catch((e) => console.error('focus failed', e)); // it opened under the launching screen
+  unmuteAgain(token);
   companion(token).catch((e) => console.error('companion failed', e));
   // Two misses in a row: a game restarting itself (launcher -> game exe) is not a close.
   for (let misses = 0; alive() && misses < 2;) { await wait(3000); misses = (await isRunning()) ? 0 : misses + 1; }
@@ -356,6 +366,7 @@ async function companion(token) {
 // The game is gone: record the play time and tell the launcher (to its page, or just drop the "playing" bar).
 function finish(token) {
   if (session !== token) return;
+  if (token.muted) leftMuted.add(token.game.id);
   console.log(`[game] chiuso ${token.game.title} dopo ${Math.round((Date.now() - token.started) / 60000)} min`);
   endSession(token);
   integrations.gameEvent({ id: token.game.id, title: token.game.title, state: 'stop' });
@@ -407,7 +418,7 @@ async function backInGame(s) {
   if (!s?.away || s.settling || !(await isForeground(s.game)) || session !== s || !s.away) return;
   s.away = false;
   syncPause(s);
-  if (s.muted) setMuted(s.game, false);
+  unmute(s);
   sendState(s.game.id, 'running');
 }
 
@@ -465,7 +476,7 @@ async function resumeGame() {
   s.away = false;
   await syncPause(s);
   if (session !== s) return; // it closed meanwhile: `finish` has told the launcher
-  if (s.muted) setMuted(s.game, false);
+  unmute(s);
   sendState(s.game.id, 'running');
   toGame(s.game, s).catch((e) => console.error('focus failed', e));
 }
@@ -492,7 +503,7 @@ async function closeGame() {
   s.closing = true;
   overlay.hide();
   await syncPause(s); // a suspended process may not take the close
-  if (s.away) setMuted(s.game, false);
+  unmute(s);
   if (s.away) focusGame(s.game); // a game asked to quit may show its own "save and quit?" first
   const how = await killGame(s.game);
   console.log(`[game] chiusura ${s.game.title}: ${{ closed: 'chiuso dal gioco', killed: 'arrestato', failed: 'non arrestato' }[how]}`);
