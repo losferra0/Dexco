@@ -47,6 +47,13 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const HELPER = path.join(__dirname, 'native', 'glhelper.exe').replace('app.asar' + path.sep, 'app.asar.unpacked' + path.sep);
 const helper = async (game, ...args) => (game.installDir ? (await run(HELPER, [args[0], path.resolve(game.installDir), ...args.slice(1)])).trim() : '');
 const setMuted = (game, on) => helper(game, 'mute', on ? '1' : '0');
+// For when Dexco is quitting: detached, or Windows kills the helper together with Dexco (see freezeGame) and remembers the mute.
+const unmuteAtQuit = (game) => {
+  if (!game.installDir) return;
+  const child = spawn(HELPER, ['mute', path.resolve(game.installDir), '0'], { detached: true, windowsHide: true, stdio: 'ignore' });
+  child.on('error', () => { /* nothing more to try */ });
+  child.unref();
+};
 const focusGame = async (game) => (await helper(game, 'focus')) === '1';
 // The game's main window: { id: its handle or null, front: whether it is in the foreground }.
 const gameWindow = async (game) => { const [id, front] = (await helper(game, 'win')).split(' '); return { id: id && id !== '0' ? id : null, front: front === '1' }; };
@@ -118,4 +125,4 @@ async function takeFront(o) {
 }
 
 const pressKey = async (combo) => { await run(HELPER, ['key', combo]); };
-module.exports = { pressKey, detector, killGame, setMuted, focusGame, gameWindow, followWindow, takeFront, isForeground, hasWindow, getVolume, setVolume, focusWindow, showDesktop, freezeGame, hasAntiCheat, HELPER };
+module.exports = { pressKey, detector, killGame, setMuted, unmuteAtQuit, focusGame, gameWindow, followWindow, takeFront, isForeground, hasWindow, getVolume, setVolume, focusWindow, showDesktop, freezeGame, hasAntiCheat, HELPER };
