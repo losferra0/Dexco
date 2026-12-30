@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 – 2026-12-30
 
 - **Bugs fixed all over Dexco**:
   - Library: when a list of games was refreshed in the background, the selection jumped to another game.
