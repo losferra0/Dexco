@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Clips with the Share button**: while you play, Share on an Xbox Series controller, or Share/Create on a DualShock 4 or DualSense, saves a clip. It can be turned off in Settings › Clip.
+
 ## 0.6.0 – 2026-12-30
 
 - **Bugs fixed all over Dexco**:

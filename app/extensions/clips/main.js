@@ -8,7 +8,7 @@ const path = require('path');
 const readline = require('readline');
 
 let ctx = null;  // what Dexco gives its features (features.init in main.js)
-let rec = null;  // { game, win, ready, audio, video, chromium, hwnd, live, timer, paused, key } for the running game
+let rec = null;  // { game, win, ready, audio, video, chromium, hwnd, live, timer, paused, key, share } for the running game
 let asked = null; // capture waiting for the page: { kind, resolve }
 
 const stamp = () => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}.${p(d.getSeconds())}`; };
@@ -20,10 +20,10 @@ const seconds = () => Math.max(10, Math.min(120, Number(ctx.getSettings().clipSe
 function begin(game) {
   const win = new BrowserWindow({ show: false, webPreferences: { preload: ctx.preload, backgroundThrottling: false } });
   ctx.lockWindow(win);
-  const r = rec = { game, win, audio: null, video: null, chromium: false, hwnd: null, live: false, paused: false, timer: null, key: null };
+  const r = rec = { game, win, audio: null, video: null, chromium: false, hwnd: null, live: false, paused: false, timer: null, key: null, share: null };
   r.ready = win.loadFile(path.join(__dirname, 'recorder.html'));
   win.webContents.on('render-process-gone', () => { if (rec === r) { console.error('[clip] recorder page gone'); end(); } });
-  r.ready.then(() => { if (rec !== r) return; listen(r); hotkey(r); follow(r); }, (e) => console.error('[clip]', e));
+  r.ready.then(() => { if (rec !== r) return; listen(r); hotkey(r); shareButton(r); follow(r); }, (e) => console.error('[clip]', e));
 }
 function end() {
   const r = rec;
@@ -33,6 +33,7 @@ function end() {
   if (r.key) globalShortcut.unregister(r.key);
   r.audio?.stdin.end();
   r.video?.stdin.end();
+  r.share?.stdin.end();
   if (!r.win.isDestroyed()) r.win.destroy();
   done(null);
 }
@@ -100,6 +101,17 @@ function hotkey(r) {
   r.key = want && globalShortcut.register(want, () => capture('clip')) ? want : null;
   if (want && !r.key) console.error('[clip] shortcut taken', want);
 }
+// The controller's Share button (Create on a DualSense): the helper prints a line for each press.
+function shareButton(r) {
+  r.share?.stdin.end();
+  r.share = null;
+  if (!ctx.getSettings().clipShare) return;
+  const child = r.share = spawn(ctx.HELPER, ['share'], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+  child.on('error', (e) => console.error('[clip] share button', e.message));
+  child.stdin.on('error', () => { /* already gone */ });
+  child.stderr.on('data', (d) => console.error('[clip] share button', String(d).trim()));
+  readline.createInterface({ input: child.stdout }).on('line', () => { if (r.share === child && rec === r) capture('clip'); });
+}
 
 // Saves the last seconds (or a screenshot) of the running game. Resolves true once the file is there.
 async function capture(kind) {
@@ -133,6 +145,7 @@ module.exports = {
   settings(patch) {
     if (!rec) return;
     if ('clipKey' in patch) hotkey(rec);
+    if ('clipShare' in patch) shareButton(rec);
     if ('clipMic' in patch || 'clipDiscord' in patch) listen(rec);
     if ('clipSeconds' in patch) tell(rec, 'seconds', seconds());
   },
