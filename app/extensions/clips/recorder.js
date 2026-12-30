@@ -17,14 +17,15 @@ const now = () => { const at = performance.now(); return active(at) ?? active(pa
 // What goes in a clip of `ms` ending at `end`: from the key frame that starts it, all tracks on the same time.
 // video: [{ ts, key, data }], audio: [[{ ts, data }]], loud: last time each audio track was not silent.
 function cut(video, audio, loud, end, ms) {
-  const half = FRAME / RATE * 500;
-  const sound = audio[0]?.length ? audio[0][0].ts - half : -Infinity; // no picture from before the sound began
+  const half = FRAME / RATE * 500, from = end - ms;
+  const sound = audio[0]?.length && audio[0][0].ts > from ? audio[0][0].ts - half : -Infinity; // no picture from before the sound began
   const keys = video.flatMap((c, i) => (c.key && c.ts >= sound && c.ts <= end ? [i] : []));
   if (!keys.length) return null;
-  const first = keys.filter((i) => video[i].ts <= end - ms).pop() ?? keys[0];
-  const start = video[first].ts, clip = video.slice(first).filter((c) => c.ts <= end);
-  const at = (c) => Math.round((c.ts - start) * 90); // 90 kHz ticks
-  const samples = clip.map((c, i) => ({ data: c.data, key: c.key, dur: Math.max(1, i + 1 < clip.length ? at(clip[i + 1]) - at(c) : Math.round(Math.max(16, end - c.ts) * 90)) }));
+  const first = keys.filter((i) => video[i].ts <= from).pop() ?? keys[0];
+  // A picture that never changes sends no frames: its key frame may be minutes old, and is shown from the clip's start.
+  const start = Math.max(video[first].ts, from - KEY_MS), clip = video.slice(first).filter((c) => c.ts <= end);
+  const at = (c) => Math.round((Math.max(c.ts, start) - start) * 90); // 90 kHz ticks
+  const samples = clip.map((c, i) => ({ data: c.data, key: c.key, dur: Math.max(1, i + 1 < clip.length ? at(clip[i + 1]) - at(c) : Math.round(Math.max(16, end - Math.max(c.ts, start)) * 90)) }));
   const tracks = audio.map((list, k) => ({ kind: 'audio', name: NAMES[k], scale: RATE, k, samples: list.filter((c) => c.ts >= start - half && c.ts < end).map((c) => ({ data: c.data, dur: FRAME, key: true })) }))
     .filter((x) => x.samples.length && (x.k === 0 || loud[x.k] >= start));
   return { samples, tracks };
@@ -40,7 +41,6 @@ else {
     let i = -1;
     video.forEach((c, k) => { if (c.key && c.ts <= before) i = k; });
     if (i > 0) video.splice(0, i);
-    for (const list of audio) { let n = 0; while (n < list.length && list[n].ts < video[0].ts - 100) n++; if (n > 50) list.splice(0, n); }
   }
   const bytes = (chunk) => { const b = new Uint8Array(chunk.byteLength); chunk.copyTo(b); return b; };
 
@@ -165,8 +165,13 @@ else {
       const ts = active(t0 + blocks++ * BLOCK / RATE * 1000);
       if (ts == null) continue;
       if (!encoders) open(ts);
-      const gap = Math.round((ts - base) * RATE / 1000) - fed;
+      let gap = Math.round((ts - base) * RATE / 1000) - fed;
       if (gap < -BLOCK * 2) continue; // already covered
+      if (gap > RATE * 130) { // silent for longer than any clip: start over, nothing before can be in one
+        encoders.forEach((e) => { if (e.state !== 'closed') e.close(); });
+        for (const list of audio) list.length = 0;
+        open(ts); gap = 0;
+      }
       if (gap > BLOCK * 2) feed(NAMES.map(() => new Int16Array(gap * 2)), gap);
       const src = [0, 1, 2].map((k) => new Int16Array(all.slice(at + k * size, at + (k + 1) * size).buffer));
       const mix = new Int16Array(BLOCK * 2);
@@ -176,6 +181,8 @@ else {
         if (peak > 64) loud[k + 1] = ts;
       });
       feed([mix, ...src], BLOCK);
+      const old = ts - seconds * 1000 - 2000; // here and not with the pictures: they may not come for a while
+      for (const list of audio) { let n = 0; while (n < list.length && list[n].ts < old) n++; if (n > 50) list.splice(0, n); }
     }
     rest = all.slice(at);
   }

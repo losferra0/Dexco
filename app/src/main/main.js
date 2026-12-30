@@ -44,7 +44,7 @@ const DEFAULT_SETTINGS = {
   // official features installed from the Marketplace: { [id]: true }
   // (no default: a settings file without it comes from before the Marketplace, see features.inherited)
   // clips (feature 'clips'): length, key, and which tracks are recorded besides the game's
-  clipSeconds: 30, clipKey: 'Alt+F8', clipDiscord: true, clipMic: true,
+  clipSeconds: 30, clipKey: 'Alt+F8', clipShare: true, clipDiscord: true, clipMic: true,
   medalClipKey: 'F8', medalShotKey: '', // feature 'medal': the keys set in Medal
   // more
   // community: opt-in local notification endpoint (127.0.0.1) and its bearer token (made on first enable)

@@ -732,6 +732,7 @@ function settingCats() {
       ...(hasFeature('clips') ? [
         choice(t('Durata delle clip'), t('Quanti degli ultimi secondi di gioco salvare.'), 'clipSeconds', [30, 60, 120].map((n) => [n, n < 60 ? t('{n} secondi', { n }) : mins(n / 60)])),
         choice(t('Tasto per salvare una clip'), t('Funziona mentre giochi. Dal controller: menu in gioco, Clip e screenshot, Salva clip.'), 'clipKey', CLIP_KEYS.map((k) => [k, k || t('Nessuno')])),
+        toggle(t('Clip con il tasto Share del controller'), t('Su Xbox il tasto Share, su PlayStation Share o Create. Se si apre anche la Game Bar, disattivala nelle impostazioni di Windows.'), 'clipShare'),
         toggle(t('Registra Discord'), t('Su una traccia a parte: la puoi togliere da ogni clip. Vale per l’app di Discord, non per Discord nel browser.'), 'clipDiscord'),
         toggle(t('Registra il microfono'), t('Su una traccia a parte: la puoi togliere da ogni clip.'), 'clipMic'),
         { type: 'action', label: t('Cartella delle clip'), desc: t('In Video, dentro Dexco: una cartella per ogni gioco.'), btn: t('Apri'), run: () => L.clipsFolder() },

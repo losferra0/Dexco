@@ -49,7 +49,7 @@ themes or extensions.
 - Black and red, with raised buttons lit like the logo: launcher, in-game menu and notifications.
 
 **Clip**
-- Saves the last 30 seconds, 1 minute or 2 minutes of play with a key (Alt+F8) or from the in-game overlay.
+- Saves the last 30 seconds, 1 minute or 2 minutes of play with a key (Alt+F8), the controller's Share button (Xbox Series, DualShock 4, DualSense) or from the in-game overlay.
 - Records only the game's window, up to 1080p at 60 fps, with the game, Discord and your microphone on separate audio tracks.
 - Every game's page shows its clips. Watch them, shorten them from the start or the end, and keep only the audio tracks you want. The original stays as it was.
 - Plays the selected game's clips as a screensaver after 10 minutes idle.

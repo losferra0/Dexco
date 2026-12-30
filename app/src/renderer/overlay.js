@@ -231,7 +231,7 @@ async function capture(kind) {
   note(t('Salvataggio…'));
   const ok = await L.clipsCapture(kind).catch(() => false);
   o.saving = false;
-  if (o.view !== 'media') return;
+  if (o.view !== 'media' || o.closing) return;
   if (ok) showMedia(); else note(t('Salvataggio non riuscito'));
 }
 function view(tile) {
