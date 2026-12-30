@@ -24,7 +24,13 @@ module.exports = {
     timer = setInterval(() => {
       if (mins() < next) return;
       ctx.notify(s.game, { kind: 'remind', label: t('Promemoria'), title: t('Stai giocando da {time}', { time: time(next) }), text: t('Che ne dici di una pausa? Sgranchisciti e riposa gli occhi.') });
-      next += remindEvery;
+      while (next <= mins()) next += remindEvery;
     }, 5000);
+  },
+  settings(patch) { // the new times count for the game being played too
+    if (!playing || !('remindFirst' in patch || 'remindEvery' in patch)) return;
+    const s = playing;
+    playing = null;
+    this.session(s);
   },
 };

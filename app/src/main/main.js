@@ -5,7 +5,7 @@ const path = require('path');
 const libraries = require('./libraries');
 const { palette } = require('./palette');
 const artwork = require('./artwork');
-const { detector, killGame, setMuted, focusGame, gameWindow, followWindow, takeFront, isForeground, hasWindow, getVolume, setVolume, focusWindow, showDesktop, freezeGame, hasAntiCheat, pressKey, HELPER } = require('./running');
+const { detector, killGame, setMuted, unmuteAtQuit, focusGame, gameWindow, followWindow, takeFront, isForeground, hasWindow, getVolume, setVolume, focusWindow, showDesktop, freezeGame, hasAntiCheat, pressKey, HELPER } = require('./running');
 const notify = require('./notify');
 const stream = require('./stream');
 const updater = require('./updater');
@@ -291,6 +291,15 @@ function endSession(token) {
   if (token) syncPause(token); // whatever ended it, nothing of the game stays paused
 }
 
+// Windows remembers the mute for each program: a game that closed by itself while muted would start silent.
+// shortcut: forgotten when Dexco closes, save it to disk if someone meets that.
+const leftMuted = new Set(); // game ids
+function unmute(s) { if (s.muted) setMuted(s.game, false); s.muted = false; }
+async function unmuteAgain(s) {
+  if (!leftMuted.delete(s.game.id)) return;
+  for (let i = 0; i < 20 && session === s && !s.away; i++) { if (Number(await setMuted(s.game, false))) return; await wait(3000); } // until it plays something
+}
+
 async function watch(game, token) {
   const isRunning = detector(game);
   const alive = () => session === token;
@@ -319,6 +328,7 @@ async function watch(game, token) {
   sendState(game.id, 'running');
   tellFeatures();
   toGame(game, token).catch((e) => console.error('focus failed', e)); // it opened under the launching screen
+  unmuteAgain(token);
   companion(token).catch((e) => console.error('companion failed', e));
   // Two misses in a row: a game restarting itself (launcher -> game exe) is not a close.
   for (let misses = 0; alive() && misses < 2;) { await wait(3000); misses = (await isRunning()) ? 0 : misses + 1; }
@@ -328,6 +338,7 @@ async function watch(game, token) {
 // While a game runs: our own achievement pop-ups (store data polled: Steam every 15 s, Epic every minute).
 async function companion(token) {
   const g = token.game;
+  const since = token.started - 5 * 60000; // read now: `woke` moves it
   const art = g.images?.hero || g.images?.cover;
   const base = { art, palette: await gameColors(art) };
   const unlocked = async () => ((await libraries.details(g.id))?.achievements || []).filter((a) => a.unlocked);
@@ -344,7 +355,7 @@ async function companion(token) {
         if (known.has(a.name)) continue;
         known.add(a.name);
         // Unlocked in the past: the first list could not be read, or the store has only now copied it to this PC.
-        if (Date.parse(a.unlockedAt) < token.started - 5 * 60000) continue;
+        if (Date.parse(a.unlockedAt) < since) continue;
         console.log(`[ach] sbloccato: ${a.name}`);
         notify.push({ ...base, kind: 'ach', label: t('Obiettivo sbloccato'), title: a.name, text: a.description, icon: a.icon });
       }
@@ -355,6 +366,7 @@ async function companion(token) {
 // The game is gone: record the play time and tell the launcher (to its page, or just drop the "playing" bar).
 function finish(token) {
   if (session !== token) return;
+  if (token.muted) leftMuted.add(token.game.id);
   console.log(`[game] chiuso ${token.game.title} dopo ${Math.round((Date.now() - token.started) / 60000)} min`);
   endSession(token);
   integrations.gameEvent({ id: token.game.id, title: token.game.title, state: 'stop' });
@@ -406,7 +418,7 @@ async function backInGame(s) {
   if (!s?.away || s.settling || !(await isForeground(s.game)) || session !== s || !s.away) return;
   s.away = false;
   syncPause(s);
-  if (s.muted) setMuted(s.game, false);
+  unmute(s);
   sendState(s.game.id, 'running');
 }
 
@@ -437,7 +449,16 @@ function syncPause(s) {
 // The official features follow the game being played: running, paused (or left for the library), gone.
 function tellFeatures() {
   const s = session;
-  features.session(s?.started && !SMOKE ? { game: s.game, started: s.started, paused: !!s.frozen || !!s.away } : null);
+  features.session(s?.started && !SMOKE && !asleep ? { game: s.game, started: s.started, paused: !!s.frozen || !!s.away } : null);
+}
+
+// The PC asleep is not time played: the session starts that much later, and the features stop meanwhile.
+let asleep = 0;
+function slept() { asleep ||= Date.now(); tellFeatures(); }
+function woke() {
+  if (asleep && session?.started) session.started += Date.now() - Math.max(asleep, session.started);
+  asleep = 0;
+  tellFeatures();
 }
 
 // Overlay closed over a running game: back in front (Windows may pick the launcher instead).
@@ -454,7 +475,8 @@ async function resumeGame() {
   if (!s?.away) return;
   s.away = false;
   await syncPause(s);
-  if (s.muted) setMuted(s.game, false);
+  if (session !== s) return; // it closed meanwhile: `finish` has told the launcher
+  unmute(s);
   sendState(s.game.id, 'running');
   toGame(s.game, s).catch((e) => console.error('focus failed', e));
 }
@@ -481,7 +503,7 @@ async function closeGame() {
   s.closing = true;
   overlay.hide();
   await syncPause(s); // a suspended process may not take the close
-  if (s.away) setMuted(s.game, false);
+  unmute(s);
   if (s.away) focusGame(s.game); // a game asked to quit may show its own "save and quit?" first
   const how = await killGame(s.game);
   console.log(`[game] chiusura ${s.game.title}: ${{ closed: 'chiuso dal gioco', killed: 'arrestato', failed: 'non arrestato' }[how]}`);
@@ -539,7 +561,19 @@ async function toggleOverlay() {
     return front();
   }
   console.log(`[overlay] apro su ${g.title}`);
-  await overlay.show(await overlayInfo(g, { startedAt: session.started, canClose: !!g.installDir, away: false, volume: await getVolume(g) }));
+  const s = session;
+  const info = await overlayInfo(g, { startedAt: s.started, canClose: !!g.installDir, away: false, volume: await getVolume(g) });
+  if (session === s && !s.away) await overlay.show(info); // unless the game closed meanwhile
+}
+
+// One helper at a time, always with the last value asked: a held button sends many, and the last one must win.
+let volume = null, volumeBusy = false; // { game, pct }
+async function changeVolume(game, pct) {
+  volume = { game, pct };
+  if (volumeBusy) return;
+  volumeBusy = true;
+  while (volume) { const v = volume; volume = null; await setVolume(v.game, v.pct); }
+  volumeBusy = false;
 }
 
 // What saves clips from the overlay: Dexco's own when installed, otherwise Medal.
@@ -633,14 +667,14 @@ function setupIpc() {
   ipcMain.handle('games:list', () => games);
   ipcMain.handle('games:refresh', () => refresh());
   ipcMain.handle('games:launch', (_e, id) => launch(id));
-  ipcMain.handle('games:cancel', () => endSession(session));
+  ipcMain.handle('games:cancel', () => { if (!session?.started) endSession(session); });
   ipcMain.handle('overlay:hide', () => overlay.hide());
   ipcMain.handle('overlay:hidden', () => overlay.hidden());
   ipcMain.handle('game:close', () => closeGame());
   ipcMain.handle('game:running', () => runningGame());
   ipcMain.handle('game:resume', () => resumeGame());
   ipcMain.handle('game:library', () => toLibrary());
-  ipcMain.handle('game:volume', (_e, pct) => session?.started && setVolume(session.game, Math.max(0, Math.min(100, Number(pct) || 0))));
+  ipcMain.handle('game:volume', (_e, pct) => session?.started && changeVolume(session.game, Math.max(0, Math.min(100, Number(pct) || 0))));
   ipcMain.handle('app:info', () => ({ version: app.getVersion(), electron: process.versions.electron, themes: THEMES, dataDir: app.getPath('userData') }));
   ipcMain.handle('app:openData', () => shell.openPath(app.getPath('userData')));
   ipcMain.handle('clips:list', (_e, id) => { const g = games.find((x) => x.id === id); return g && clipper() ? mediaFiles.media(g.title, features.has('clips')) : []; });
@@ -692,6 +726,8 @@ function setupIpc() {
     applyAutostart();
     if ('fullscreen' in patch) win?.setFullScreen(!!settings.fullscreen);
     if ('theme' in patch || 'communityTheme' in patch) themeChanged();
+    if (session?.away && 'freezeAway' in patch) syncPause(session); // for the game waiting now too
+    if (session?.away && 'muteAway' in patch) { session.muted = !!settings.muteAway; setMuted(session.game, session.muted); }
     if ('localApi' in patch) await syncLocalApi();
     return settings;
   });
@@ -954,7 +990,8 @@ if (!app.requestSingleInstanceLock()) {
       wantNav: () => overlay.isOpen() || (!!win && panels.isShownIn(win)),
     });
     display.watch(win, powerMonitor);
-    powerMonitor.on('suspend', pad.slept);
+    powerMonitor.on('suspend', () => { pad.slept(); slept(); });
+    powerMonitor.on('resume', woke);
     const startUpdater = () => updater.init((ch, data) => win?.webContents.send(ch, data));
     if (win.webContents.isLoading()) win.webContents.once('did-finish-load', startUpdater); else startUpdater();
     // Moonlight connected (Sunshine's log): replay the start-up animation once the picture is on the
@@ -977,6 +1014,6 @@ if (!app.requestSingleInstanceLock()) {
     features.stopAll();
     if (session?.started) recordPlay(session.game.id, Math.round((Date.now() - session.started) / 60000)); // Dexco closed while playing
     session?.frozen?.(); // never leave a game paused or muted behind us
-    if (session?.away && session.muted) setMuted(session.game, false);
+    if (session?.away && session.muted) unmuteAtQuit(session.game);
   });
 }

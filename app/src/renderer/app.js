@@ -571,6 +571,7 @@ async function launch() {
     $('launch-title').textContent = cur.title;
     $('launching').hidden = false;
     await L.closeGame();
+    if (st.launching !== g.id) return; // cancelled meanwhile
     if (await L.runningGame()) return endLaunch(); // it refused: said by 'stuck'
   }
   st.launching = g.id;
@@ -608,7 +609,8 @@ L.onGameState?.(({ id, state }) => {
   }
   if (state === 'stuck') { toast(t('{game} non si lascia chiudere: chiudilo dal gioco.', { game: g?.title || t('Il gioco') })); return; }
   if ((state === 'closed' || state === 'exited') && st.cur?.id === id) { clipsLoad(st.cur); loadAch(st.cur); } // clips and achievements made while playing
-  if (state === 'closed') { nowPlaying(null); toast(t('{game} è stato chiuso.', { game: g?.title || t('Il gioco') }), 'close'); return; }
+  // 'exited' with the bar still there: it closed just as we were going back to it.
+  if (state === 'closed' || (state === 'exited' && st.playing?.id === id)) { nowPlaying(null); toast(t('{game} è stato chiuso.', { game: g?.title || t('Il gioco') }), 'close'); return; }
   if (state === 'running' && st.playing?.id === id) { nowPlaying(null); st.launching = id; } // resumed
   if (id !== st.launching) return;
   if (state === 'running') { $('launching').hidden = true; body.classList.add('ingame'); }
@@ -1067,6 +1069,8 @@ function setInput(mode) {
 const KEYS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', Enter: 'ok', Escape: 'back', F5: 'refresh', Backspace: 'back', PageUp: 'sortPrev', PageDown: 'sortNext' };
 addEventListener('keydown', (e) => {
   setInput('kb');
+  // Held down, these must not go on by themselves (open the page, then start the game).
+  if (e.repeat && (e.key === 'Enter' || e.key === 'Escape' || (e.key === ' ' && !e.target.matches?.('input')))) { e.preventDefault(); return; }
   if (st.ask && e.target.matches?.('#ask-fields input')) { // typing in a dialog field
     if (e.key === 'Enter') { e.preventDefault(); answer(true); } else if (e.key === 'Escape') { e.preventDefault(); answer(false); }
     return; // Tab moves between fields
@@ -1160,7 +1164,8 @@ const settingsRead = L.getSettings().then((s) => {
   localStorage.removeItem('showUninstalled');
   applySettings();
 }).catch(() => {});
-L.listGames().then(setGames, () => setGames([]));
+L.listGames().then(setGames, () => setGames([]))
+  .then(() => L.runningGame?.()).then((p) => p && nowPlaying(p)).catch(() => {}); // the page reloaded (new language) with a game waiting
 
 // ---------- start-up animation ----------
 // Plays at start, or (started by Sunshine) once the Moonlight client has connected, and again on each
@@ -1242,7 +1247,7 @@ async function saverStart() {
   const clips = (canClip() ? await L.clipsList(g.id).catch(() => []) : []).filter((m) => m.type === 'clip');
   if (!clips.length || topView() !== view) return saverArm();
   for (let i = clips.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [clips[i], clips[j]] = [clips[j], clips[i]]; }
-  Object.assign(saver, { on: true, list: clips, i: 0 });
+  Object.assign(saver, { on: true, list: clips, i: 0, bad: 0 });
   const t = $('saver-title');
   if (g.images?.logo) { const im = el('img'); im.alt = g.title; im.src = g.images.logo; im.onerror = () => { t.textContent = g.title; }; t.replaceChildren(im); }
   else t.textContent = g.title;
@@ -1259,11 +1264,15 @@ function saverPlay() {
   v.src = clip.url;
   v.onended = v.onerror = () => { if (v.classList.contains('on')) saverPlay(); };
   v.play().then(() => {
+    saver.bad = 0;
     v.classList.add('on'); old.classList.remove('on');
     setTimeout(() => { if (!old.classList.contains('on')) { old.pause(); old.removeAttribute('src'); old.load(); } }, 1300);
     saver.cur ^= 1;
     saver.next = setTimeout(saverPlay, Math.min(CLIP_MAX, (v.duration || 30) * 1000 - 1200));
-  }, () => { if (saver.list.length > 1) saver.next = setTimeout(saverPlay, 500); });
+  }, () => {
+    if (!saver.on) return;
+    if (++saver.bad < saver.list.length) saver.next = setTimeout(saverPlay, 500); else saverStop(); // none can play
+  });
 }
 function saverStop() {
   saver.on = false;

@@ -65,7 +65,8 @@ test('online: the address of this version, and an error when the file is not the
 test('break reminder: at the first time, then again, not for the time before it was installed', (t) => {
   t.mock.timers.enable({ apis: ['setInterval', 'Date'], now: 1e12 });
   const said = [], m = require('../extensions/breaks/main');
-  const ctx = { t: (k, v) => k.replace(/\{(\w+)\}/g, (_, x) => v[x]), getSettings: () => ({ remindFirst: 60, remindEvery: 30 }), notify: (_g, n) => said.push(n.title) };
+  let every = { remindFirst: 60, remindEvery: 30 };
+  const ctx = { t: (k, v) => k.replace(/\{(\w+)\}/g, (_, x) => v[x]), getSettings: () => every, notify: (_g, n) => said.push(n.title) };
   m.start(ctx);
   const s = { game: {}, started: Date.now(), paused: false };
   m.session(s);
@@ -79,5 +80,12 @@ test('break reminder: at the first time, then again, not for the time before it 
   m.session({ game: {}, started: Date.now() - 100 * 60000 });
   t.mock.timers.tick(10000);
   assert.strictEqual(said.length, 2);
+  every = { remindFirst: 240, remindEvery: 30 };
+  m.settings({ remindFirst: 240 }); // changed while playing: counts at once
+  t.mock.timers.tick(60 * 60000);
+  assert.strictEqual(said.length, 2);
+  t.mock.timers.setTime(Date.now() + 600 * 60000); // the clock jumps: one reminder, not one for each missed
+  t.mock.timers.tick(60000);
+  assert.strictEqual(said.length, 3);
   m.stop();
 });

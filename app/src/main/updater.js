@@ -25,11 +25,16 @@ function init(sendToWindow) {
   updater.on('download-progress', (p) => send('update:progress', Math.round(p.percent)));
   updater.on('update-downloaded', () => updater.quitAndInstall(true, true)); // silent install, then reopen
   updater.on('error', (e) => { console.error('[update]', e.message); send('update:error', e.message); });
-  check();
+  checkAtStart();
 }
-function check() {
-  if (!updater) { send('update:none'); return; }
-  updater.checkForUpdates().catch((e) => console.error('[update]', e.message));
+// Dexco opened together with Windows is often there before the network: asked again, less and less often.
+async function checkAtStart(delay = 60000) {
+  if (!(await check())) setTimeout(checkAtStart, delay, Math.min(delay * 2, 3600000));
+}
+// False when it could not be read.
+async function check() {
+  if (!updater) { send('update:none'); return true; }
+  return updater.checkForUpdates().then(() => true, (e) => { console.error('[update]', e.message); return false; });
 }
 function install() {
   if (updater && viaNsis()) updater.downloadUpdate().catch((e) => send('update:error', e.message));

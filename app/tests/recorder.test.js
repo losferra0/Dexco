@@ -20,3 +20,10 @@ test('cut: a session shorter than the clip, sound that starts late, nothing yet'
   assert.equal(c.samples[0].data, 60); // first key frame after the sound began
   assert.equal(cut([], [[]], [0], 100, 30000), null);
 });
+test('cut: a picture still for minutes, with only the last sound kept', () => {
+  const c = cut(video(1010), [sound(568000, 600000)], [0], 600000, 30000); // two key frames, then nothing new for ten minutes
+  assert.equal(c.samples[0].data, 30);
+  const len = c.samples.reduce((n, s) => n + s.dur, 0) / 90000;
+  assert.ok(Math.abs(len - 30.5) < 0.01, `${len} s`);
+  assert.ok(Math.abs(c.tracks[0].samples.length * 1024 / 48000 - len) < 0.05);
+});

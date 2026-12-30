@@ -189,6 +189,7 @@ async function featureSet(f, on) {
   if (f.id === 'epic') st.epic = on ? await L.epicStatus().catch(() => null) : null;
   if (f.theme && on) await save({ theme: 'community', communityTheme: f.id }); // installed to be seen: put it on
   else if (f.theme && st.settings.communityTheme === f.id) await save({ communityTheme: null, ...(st.settings.theme === 'community' ? { theme: 'game' } : {}) });
+  if (f.theme) await ctRefresh(); // the list of installed themes
   fresh = on ? f.id : null;
   if (topView() === 'settings') drawSettings();
   fresh = null;

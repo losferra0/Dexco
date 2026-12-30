@@ -9,7 +9,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const FAKE = `const fs = require('fs'), [log, held, cmd] = process.argv.slice(1), say = (s) => fs.appendFileSync(log, s + ' ');
-if (cmd === 'resume') say('resume');
+if (cmd === 'resume' || cmd === 'mute') say(cmd);
 else { say('hold'); process.stdout.write(held); if (held !== '0') process.stdin.resume().on('end', () => { say('resumed'); process.exit(0); }); }`;
 
 // Loads running.js with the helper replaced by the stand-in.
@@ -21,7 +21,7 @@ function load(log, held) {
   delete require.cache[RUNNING];
   const m = require(RUNNING);
   Object.assign(cp, { spawn, execFile });
-  return { freezeGame: m.freezeGame, children };
+  return { freezeGame: m.freezeGame, unmuteAtQuit: m.unmuteAtQuit, children };
 }
 const newLog = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dexco-freeze-')), 'log');
 const read = (log) => fs.readFileSync(log, 'utf8').trim();
@@ -51,6 +51,15 @@ if (process.argv[2] === 'child') { // the "Dexco" that gets killed below
     children[0].kill('SIGKILL');
     await resume();
     assert.strictEqual(read(log), 'hold resume');
+  });
+
+  test('unmuteAtQuit: the helper outlives Dexco', async () => {
+    const log = newLog(), { unmuteAtQuit, children } = load(log, '0');
+    unmuteAtQuit(game);
+    assert.strictEqual(children[1].detached, true); // or Windows kills it before it did anything
+    await new Promise((r) => children[0].on('exit', r));
+    assert.strictEqual(read(log), 'mute');
+    unmuteAtQuit({}); // no folder: nothing was muted
   });
 
   test('freezeGame: Dexco killed while the game is paused', async () => {

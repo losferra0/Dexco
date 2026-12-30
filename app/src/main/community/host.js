@@ -112,8 +112,12 @@ async function start(pkg, perms) {
   win.on('responsive', () => clearTimeout(rt.hangTimer));
   // Heartbeat: the preload answers pings, so a page stuck in a loop stops answering (hidden pages get no
   // input events, so Chromium's own 'unresponsive' may never fire for them).
+  let tick = Date.now();
   rt.watch = setInterval(() => {
-    if (Date.now() - rt.lastSeen > HANG_MS) return fail(rt, 'Non risponde');
+    const now = Date.now();
+    if (now - tick > 5000) rt.lastSeen = now; // the PC was asleep (or Dexco stuck), not the page
+    tick = now;
+    if (now - rt.lastSeen > HANG_MS) return fail(rt, 'Non risponde');
     if (!wc.isDestroyed()) wc.send('int:ping');
   }, 1000);
   win.loadURL(`${pathToFileURL(PAGE).href}?net=${encodeURIComponent(U.pageHosts(perms.network))}`).catch(() => { /* did-fail-load handles it */ });
